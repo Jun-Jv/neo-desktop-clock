@@ -4,7 +4,7 @@
 // @description     Desktop clock + weather widget, attached to the wallpaper layer
 // @version         1.0
 // @author          Jun-Jv
-// @github https://github.com/Jun-Jv/neo-desktop-clock
+// @github          https://github.com/Jun-Jv/neo-desktop-clock
 // @include         windhawk.exe
 // @compilerOptions -lgdi32 -luser32 -lwinhttp -lshell32
 // ==/WindhawkMod==
@@ -315,7 +315,11 @@ static void Render() {
   POINT src{0, 0};
   SIZE sz{w, h};
   BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-  UpdateLayeredWindow(g_clock, nullptr, nullptr, &sz, dc, &src, 0, &bf, ULW_ALPHA);
+    BOOL ulw = UpdateLayeredWindow(g_clock, nullptr, nullptr, &sz, dc, &src, 0, &bf, ULW_ALPHA);
+  RECT rc{};
+  GetWindowRect(g_clock, &rc);
+  Wh_Log(L"ULW=%d err=%lu rect=%ld,%ld,%ld,%ld vis=%d", (int)ulw, GetLastError(),
+         rc.left, rc.top, rc.right, rc.bottom, (int)IsWindowVisible(g_clock));
 
   SelectObject(dc, oldBmp);
   DeleteObject(bmp);
@@ -334,21 +338,28 @@ static void Tick(bool force) {
 }
 
 // ---------------------------------------------------------------- window
-static HWND FindWorkerW(bool spawn) {
+static BOOL CALLBACK FindWorkerProc(HWND h, LPARAM lp) {
+  if (FindWindowExW(h, nullptr, L"SHELLDLL_DefView", nullptr)) {
+    *reinterpret_cast<HWND*>(lp) = FindWindowExW(nullptr, h, L"WorkerW", nullptr);
+  }
+  return TRUE;
+}
+
+static HWND FindHost(HWND* after, bool spawn) {
+  *after = HWND_TOP;
   HWND progman = FindWindowW(L"Progman", nullptr);
   if (!progman) return nullptr;
   if (spawn) {
     DWORD_PTR res = 0;
     SendMessageTimeoutW(progman, 0x052C, 0xD, 1, SMTO_NORMAL, 1000, &res);
   }
-  HWND w = FindWindowExW(progman, nullptr, L"WorkerW", nullptr);  // Win11 24H2+
-  if (w) return w;
-  EnumWindows([](HWND h, LPARAM lp) -> BOOL {
-    if (FindWindowExW(h, nullptr, L"SHELLDLL_DefView", nullptr)) {
-      *reinterpret_cast<HWND*>(lp) = FindWindowExW(nullptr, h, L"WorkerW", nullptr);
-    }
-    return TRUE;
-  }, reinterpret_cast<LPARAM>(&w));
+  HWND dv = FindWindowExW(progman, nullptr, L"SHELLDLL_DefView", nullptr);
+    if (dv) {  // Windows 11 24H2+
+    *after = HWND_BOTTOM;
+    return dv;
+  }
+  HWND w = nullptr;  // Windows cũ hơn
+  EnumWindows(FindWorkerProc, reinterpret_cast<LPARAM>(&w));
   return w;
 }
 
@@ -367,12 +378,13 @@ static void Rebuild() {
   const int sx = mi.rcMonitor.left + Scale(g_cfg.marginX);
   const int sy = mi.rcMonitor.top + Scale(g_cfg.marginY);
 
-  HWND worker = FindWorkerW(true);
+  HWND after = HWND_TOP;
+  HWND worker = FindHost(&after, true);
   g_clock = CreateWindowExW(
       WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
       kClass, L"NeoDesktopClock", WS_POPUP, sx, sy, g_w, g_h,
       nullptr, nullptr, g_hinst, nullptr);
-  if (!g_clock) return;
+  if (!g_clock) { Wh_Log(L"CreateWindow failed: %lu", GetLastError()); return; }
 
   if (worker) {
     LONG_PTR style = GetWindowLongPtrW(g_clock, GWL_STYLE);
@@ -382,7 +394,7 @@ static void Rebuild() {
       g_parent = worker;
       POINT p{sx, sy};
       ScreenToClient(worker, &p);
-      SetWindowPos(g_clock, HWND_TOP, p.x, p.y, g_w, g_h,
+      SetWindowPos(g_clock, after, p.x, p.y, g_w, g_h,
                    SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED);
     } else {
       SetWindowLongPtrW(g_clock, GWL_STYLE, style);
@@ -394,6 +406,8 @@ static void Rebuild() {
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
   }
   g_lastStamp = -1;
+  Wh_Log(L"worker=%p clock=%p parent=%p size=%dx%d visible=%d",
+         worker, g_clock, g_parent, g_w, g_h, (int)IsWindowVisible(g_clock));
   Tick(true);
 }
 
@@ -401,10 +415,10 @@ static void Keep() {
   MONITORINFO mi{sizeof(mi)};
   HMONITOR m = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
   bool monChanged = GetMonitorInfoW(m, &mi) && !EqualRect(&mi.rcMonitor, &g_mon);
-  HWND worker = FindWorkerW(false);
+  HWND after;
+  HWND worker = FindHost(&after, false);
   bool bad = !g_clock || !IsWindow(g_clock) || monChanged ||
-             (g_parent && (!IsWindow(g_parent) || worker != g_parent)) ||
-             (!g_parent && worker);
+             (g_parent && (!IsWindow(g_parent) || worker != g_parent));
   if (bad) Rebuild();
   else if (!g_parent && g_clock)
     SetWindowPos(g_clock, HWND_BOTTOM, 0, 0, 0, 0,
