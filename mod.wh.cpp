@@ -1311,6 +1311,8 @@ static void Rebuild() {
 
 static void Keep() {
   ++g_keepTick;
+  static unsigned s_attachTries = 0;  // lần thử gắn lại khi đang ở chế độ dự phòng
+
   MONITORINFO mi{sizeof(mi)};
   HMONITOR m = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
   const bool monChanged =
@@ -1320,29 +1322,43 @@ static void Keep() {
     Rebuild();
     return;
   }
-  // Cheap checks run every 3 s; the full sweep (DPI, host re-enumeration,
-  // z-order) only every kKeepSlowEvery-th tick (~30 s).
-  if (!g_parent) {  // đang ở chế độ dự phòng: thử gắn lại mỗi 3 giây
-    HWND a = HWND_TOP;
-    if (FindHost(&a, false)) {
-      Rebuild();
-      return;
+
+  const bool slowTick = (g_keepTick % kKeepSlowEvery) == 0;
+
+  if (g_parent) {
+    s_attachTries = 0;
+  } else {
+    // Chế độ dự phòng (chưa có cửa sổ cha): thử gắn lại mỗi 3 giây trong
+    // 10 lần đầu, sau đó chỉ mỗi ~30 giây. Nếu gắn mãi không được thì
+    // không dựng lại cửa sổ liên tục.
+    if (s_attachTries < kKeepSlowEvery || slowTick) {
+      HWND a = HWND_TOP;
+      if (FindHost(&a, false)) {
+        ++s_attachTries;
+        Rebuild();
+        return;
+      }
     }
   }
+
+  // Phần còn lại chỉ chạy mỗi ~30 giây.
+  if (!slowTick) return;
+
   if (QueryPrimaryDpi() != g_dpi) {
     Rebuild();
     return;
   }
-  HWND after = HWND_TOP;
-  const HWND worker = FindHost(&after, false);
-  if (g_parent && worker != g_parent) {
-    Rebuild();
-    return;
-  }
-  // Stay behind the desktop icons even if something reordered the host.
-  if (g_clock)
+
+  if (g_parent) {
+    HWND after = HWND_TOP;
+    if (FindHost(&after, false) != g_parent) {
+      Rebuild();
+      return;
+    }
+    // Giữ đồng hồ nằm trên icon desktop nhưng vẫn dưới mọi cửa sổ app.
     SetWindowPos(g_clock, HWND_TOP, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  }
 }
 
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
