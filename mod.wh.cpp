@@ -8,13 +8,78 @@
 // @include         windhawk.exe
 // @compilerOptions -lgdi32 -luser32 -lwinhttp -lshell32
 // ==/WindhawkMod==
-
 // ==WindhawkModReadme==
-/*...*/
+/*
+# Neo Desktop Clock
+
+A compact desktop clock with the date and the current weather, drawn on
+the desktop layer behind your windows.
+
+## Weather location
+
+The location comes from **City name**. It is resolved to coordinates through
+Open-Meteo's geocoding service, and the first match is used. If the city
+cannot be found, the widget shows "City not found".
+
+## Data source
+
+Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free API is
+for non-commercial use only. See the
+[Open-Meteo terms](https://open-meteo.com/en/terms).
+
+## Notes
+
+- The date uses Vietnamese day names.
+- Changing any setting rebuilds the widget and refreshes the weather.
+*/
 // ==/WindhawkModReadme==
 
 // ==WindhawkModSettings==
-/*...*/
+/*
+- Location:
+  - cityName: Ho Chi Minh City
+    $name: City name
+    $description: Resolved to coordinates through Open-Meteo geocoding.
+  $name: Location
+- Appearance:
+  - fontFamily: Segoe UI
+    $name: Font
+    $description: Font family used for all text.
+  - textColor: "#FFFFFF"
+    $name: Text color
+    $description: Hex color of the text, e.g. #FFFFFF.
+  - timeSize: 52
+    $name: Clock size (px)
+  - dateSize: 32
+    $name: Date size (px)
+  - weatherSize: 26
+    $name: Weather temperature size (px)
+    $description: Also sets the size of the weather icon.
+  - detailSize: 13
+    $name: Weather details size (px)
+  $name: Appearance
+- Position:
+  - marginX: 25
+    $name: Horizontal margin (px)
+    $description: Distance from the left edge of the primary monitor.
+  - marginY: 24
+    $name: Vertical margin (px)
+    $description: Distance from the top edge of the primary monitor.
+  $name: Position
+- Clock:
+  - use24h: true
+    $name: 24-hour format
+  - showSeconds: false
+    $name: Show seconds
+  $name: Clock
+- Weather:
+  - showWeather: true
+    $name: Show weather
+  - refreshMinutes: 30
+    $name: Refresh interval (minutes)
+  $name: Weather
+*/
 // ==/WindhawkModSettings==
 
 #include <windows.h>
@@ -1311,8 +1376,6 @@ static void Rebuild() {
 
 static void Keep() {
   ++g_keepTick;
-  static unsigned s_attachTries = 0;  // lần thử gắn lại khi đang ở chế độ dự phòng
-
   MONITORINFO mi{sizeof(mi)};
   HMONITOR m = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
   const bool monChanged =
@@ -1322,43 +1385,29 @@ static void Keep() {
     Rebuild();
     return;
   }
-
-  const bool slowTick = (g_keepTick % kKeepSlowEvery) == 0;
-
-  if (g_parent) {
-    s_attachTries = 0;
-  } else {
-    // Chế độ dự phòng (chưa có cửa sổ cha): thử gắn lại mỗi 3 giây trong
-    // 10 lần đầu, sau đó chỉ mỗi ~30 giây. Nếu gắn mãi không được thì
-    // không dựng lại cửa sổ liên tục.
-    if (s_attachTries < kKeepSlowEvery || slowTick) {
-      HWND a = HWND_TOP;
-      if (FindHost(&a, false)) {
-        ++s_attachTries;
-        Rebuild();
-        return;
-      }
+  // Cheap checks run every 3 s; the full sweep (DPI, host re-enumeration,
+  // z-order) only every kKeepSlowEvery-th tick (~30 s).
+  if (!g_parent) {  // đang ở chế độ dự phòng: thử gắn lại mỗi 3 giây
+    HWND a = HWND_TOP;
+    if (FindHost(&a, false)) {
+      Rebuild();
+      return;
     }
   }
-
-  // Phần còn lại chỉ chạy mỗi ~30 giây.
-  if (!slowTick) return;
-
   if (QueryPrimaryDpi() != g_dpi) {
     Rebuild();
     return;
   }
-
-  if (g_parent) {
-    HWND after = HWND_TOP;
-    if (FindHost(&after, false) != g_parent) {
-      Rebuild();
-      return;
-    }
-    // Giữ đồng hồ nằm trên icon desktop nhưng vẫn dưới mọi cửa sổ app.
+  HWND after = HWND_TOP;
+  const HWND worker = FindHost(&after, false);
+  if (g_parent && worker != g_parent) {
+    Rebuild();
+    return;
+  }
+  // Stay behind the desktop icons even if something reordered the host.
+  if (g_clock)
     SetWindowPos(g_clock, HWND_TOP, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-  }
 }
 
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
