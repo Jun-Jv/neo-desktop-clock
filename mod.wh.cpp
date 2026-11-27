@@ -10,114 +10,11 @@
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
-/*
-# Neo Desktop Clock
-
-A compact, minimalist desktop clock with the date and the current weather,
-drawn directly on the desktop behind your icons.
-
-## Layout
-
-- First row: the clock, centered, with optional seconds and 12/24-hour format.
-- Second row: the date (Vietnamese day and month names), centered.
-- Third row: the weather - a GDI-drawn icon and the temperature on the left,
-  the city, humidity, and feels-like temperature as smaller, dimmed details
-  on the right. When the weather is disabled the widget shrinks to the
-  clock and date rows.
-
-The widget size is computed from the text and settings; there is no fixed
-width to tune, and a very long city name is truncated to keep the widget on
-screen.
-
-## Weather location
-
-The location comes from **City name** (in the Location section). The name is
-resolved to coordinates automatically through Open-Meteo's geocoding service;
-results are cached, so refreshes do not re-query for the same city. If the
-city cannot be found, the widget shows "City not found" instead of silently
-using a different location. Network problems and HTTP errors are shown as
-"Weather unavailable" and written to the mod log.
-
-## Weather icons
-
-Icons are drawn with plain GDI primitives, supersampled 4x for smooth edges,
-and rebuilt only when the condition or the size changes. No emoji, no images,
-no extra dependencies. Conditions: clear, partly cloudy, cloudy, fog, rain,
-snow, and thunderstorm.
-
-## Data source
-
-Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free Open-Meteo
-API is for non-commercial use only and is limited to fewer than 10,000 calls
-per day. With the default 30-minute refresh this mod makes about 50 requests
-per day. See the
-[Open-Meteo terms](https://open-meteo.com/en/terms).
-
-## Notes
-
-- Weather details are in English; the date keeps the Vietnamese day/month
-  names used by previous versions.
-- Secondary details (city, humidity, feels-like) are drawn in a dimmed version
-  of the text color.
-- Changing any setting rebuilds the widget and refreshes the weather at once.
-*/
+/*...*/
 // ==/WindhawkModReadme==
 
 // ==WindhawkModSettings==
-/*
-- Location:
-  - cityName: Ho Chi Minh City
-    $name: City name
-    $description: >-
-      Weather location. The name is resolved to coordinates automatically
-      through the Open-Meteo geocoding service. If the city cannot be found,
-      the widget shows an error instead of silently using another location.
-  $name: Location
-- Appearance:
-  - fontFamily: Segoe UI
-    $name: Font
-    $description: Font family used for all text, e.g. Segoe UI or Arial.
-  - textColor: "#FFFFFF"
-    $name: Text color
-    $description: >-
-      Hex color of the text, e.g. #FFFFFF for white. Secondary weather
-      details are drawn in a dimmed version of this color.
-  - timeSize: 52
-    $name: Clock size (px)
-  - dateSize: 24
-    $name: Date size (px)
-  - weatherSize: 26
-    $name: Weather temperature size (px)
-    $description: Also sets the size of the weather icon.
-  - detailSize: 13
-    $name: Weather details size (px)
-  $name: Appearance
-- Position:
-  - marginX: 40
-    $name: Horizontal margin (px)
-    $description: Distance from the left edge of the primary monitor.
-  - marginY: 24
-    $name: Vertical margin (px)
-    $description: Distance from the top edge of the primary monitor.
-  $name: Position
-- Clock:
-  - use24h: true
-    $name: 24-hour format
-  - showSeconds: false
-    $name: Show seconds
-  $name: Clock
-- Weather:
-  - showWeather: true
-    $name: Show weather
-  - refreshMinutes: 30
-    $name: Refresh interval (minutes)
-    $description: >-
-      How often the weather is refreshed. A failed request retries after one
-      minute. The free Open-Meteo API allows a few thousand requests per day;
-      the default uses about 50.
-  $name: Weather
-*/
+/*...*/
 // ==/WindhawkModSettings==
 
 #include <windows.h>
@@ -1425,7 +1322,13 @@ static void Keep() {
   }
   // Cheap checks run every 3 s; the full sweep (DPI, host re-enumeration,
   // z-order) only every kKeepSlowEvery-th tick (~30 s).
-  if (g_keepTick % kKeepSlowEvery != 0) return;
+  if (!g_parent) {  // đang ở chế độ dự phòng: thử gắn lại mỗi 3 giây
+    HWND a = HWND_TOP;
+    if (FindHost(&a, false)) {
+      Rebuild();
+      return;
+    }
+  }
   if (QueryPrimaryDpi() != g_dpi) {
     Rebuild();
     return;
@@ -1762,4 +1665,3 @@ void Wh_ModUninit() {
     WhTool_ModUninit();
     ExitProcess(0);
 }
-
