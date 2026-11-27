@@ -1339,16 +1339,15 @@ static HWND FindHost(HWND* after, bool spawn) {
   *after = HWND_TOP;
   HWND progman = FindWindowW(L"Progman", nullptr);
   if (!progman) return nullptr;
-  if (spawn) {
+  HWND dv = FindWindowExW(progman, nullptr, L"SHELLDLL_DefView", nullptr);
+  if (dv) {  // Windows 11 24H2+: không cần gửi thông điệp gì
+    return dv;
+  }
+  if (spawn) {  // chỉ Windows cũ mới cần tạo WorkerW
     DWORD_PTR res = 0;
     SendMessageTimeoutW(progman, 0x052C, 0xD, 1, SMTO_NORMAL, 1000, &res);
   }
-  HWND dv = FindWindowExW(progman, nullptr, L"SHELLDLL_DefView", nullptr);
-  if (dv) {  // Windows 11 24H2+
-    *after = HWND_TOP;
-    return dv;
-  }
-  HWND w = nullptr;  // older Windows
+  HWND w = nullptr;
   EnumWindows(FindWorkerProc, reinterpret_cast<LPARAM>(&w));
   return w;
 }
