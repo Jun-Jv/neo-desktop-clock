@@ -1,8 +1,8 @@
 // ==WindhawkMod==
-// @id              neo-desktop-clock1
-// @name            Neo Desktop Clock1
+// @id              neo-desktop-clock
+// @name            Neo Desktop Clock
 // @description     Minimalist desktop clock and weather widget, drawn on the desktop above the icons
-// @version         1.7
+// @version         2.0
 // @author          Jun-Jv
 // @github          https://github.com/Jun-Jv/neo-desktop-clock
 // @include         windhawk.exe
@@ -15,18 +15,22 @@
 A compact, customizable desktop clock with date and live weather, drawn on
 the desktop layer above your desktop icons using lightweight native Win32 GDI.
 
-## Highlights in 1.7
+## Highlights in 2.0
 
-- **One-click Style Presets:** Switch instantly between Neo Minimal, Stacked
-  7-Segment LED, Retro Glow, Mond Hero, Dark Glass Card, Compact Horizontal,
-  and Minimal Clock Only — without tweaking individual settings. Pick
-  **Custom** to use your own manual settings below.
-- **Built-in Font Picker & 7-Segment LED:** Choose directly from curated
-  Windows system fonts, a built-in anti-aliased 7-Segment LED clock renderer
-  (no external font installation required), or enter any custom installed font.
-- **Smarter weather:** Local cache survives restarts and preset switches,
-  auto-refreshes after sleep/hibernate, supports °C / °F, bilingual labels
-  (Auto / English / Tiếng Việt), and per-line visibility toggles.
+- **Multi-monitor & Per-Monitor DPI:** Display the widget on your primary
+  monitor or any connected secondary display (Monitor 1–4) with crisp native
+  DPI scaling per screen.
+- **Cross-monitor Custom drag & snap:** In **Custom** position mode, hold
+  **Ctrl+Alt** and drag the widget freely across monitors — it adapts live to
+  each monitor's DPI, snaps to center lines and screen edges, and remembers
+  which display it belongs to.
+- **Automatic disconnect fallback:** If a secondary monitor is disconnected,
+  the widget safely moves to the primary monitor and automatically returns
+  when the display is reconnected.
+- **26 One-click Style Presets & Built-in 7-Segment LED:** Includes Neo
+  Minimal, Stacked LED, Retro Glow, Mond Hero, Dark Glass Card, Frosted Light,
+  Neon Cyber, Amber LED, Cockpit, LCD Game Boy, Matrix Terminal, Sakura Card,
+  Pill, and more.
 
 ## Data source
 
@@ -38,8 +42,9 @@ for non-commercial use only. See the
 ## Notes
 
 - With the **Custom** position, hold **Ctrl+Alt** and drag the widget with the
-  left mouse button (the position is saved when you let go). Close to the
-  horizontal and vertical center lines of the screen it snaps into place.
+  left mouse button (the position and target display are saved when you let
+  go). Close to the center lines or edges of the active screen it snaps into
+  place.
 - Without Ctrl+Alt, all mouse clicks pass straight through to the desktop.
 */
 // ==/WindhawkModReadme==
@@ -49,7 +54,7 @@ for non-commercial use only. See the
 - Preset:
   - style: custom
     $name: Style preset
-    $description: Pick a ready-made clock style to apply its layout, fonts, sizes, effects, and backdrop immediately (keeps your Location, Position, 24h format, Unit, and Language). Choose Custom to tweak individual settings below.
+    $description: Pick a ready-made clock style to apply its layout, fonts, sizes, effects, and backdrop immediately (keeps your Location, Position, 24h format, Show seconds, Unit, and Language). Choose Custom to tweak individual settings below.
     $options:
     - custom: Custom (use settings below)
     - neo: Neo Minimal (clean default)
@@ -59,6 +64,25 @@ for non-commercial use only. See the
     - glass_card: Dark Glass Card (rounded dark backdrop)
     - compact_bar: Compact Horizontal (Clock | Date & Weather)
     - clock_only: Minimal Clock Only (no weather)
+    - neon_cyber: Neon Cyber (cyan glow + divider)
+    - amber_led: Amber LED (amber 7-segment display)
+    - thin_giant: Thin Giant (huge thin-weight clock)
+    - elegant_serif: Elegant Serif (classic Georgia)
+    - weather_focus: Weather Focus (large weather in a card)
+    - frosted_light: Frosted Light (white card, dark text)
+    - impact_poster: Impact Poster (oversized weekday)
+    - typewriter: Typewriter (vintage typewriter look)
+    - whisper: Whisper (thin, faded, right-aligned)
+    - night_dim: Night Dim (easy on the eyes at night)
+    - pill: Pill (compact clock-only capsule)
+    - sunset: Sunset (peach orange + glow)
+    - ice_blue: Ice Blue (icy blue, stacked)
+    - sakura_card: Sakura Card (pink-purple card)
+    - alarm_red: Alarm Clock Red (stacked red LED)
+    - lcd_gameboy: LCD Game Boy (green LCD screen)
+    - matrix_terminal: Matrix Terminal (neon green terminal)
+    - arcade_80s: Arcade 80s (yellow on purple)
+    - cockpit: Cockpit (horizontal LED bar)
   $name: Quick Preset
 - Location:
   - cityName: Ho Chi Minh City, VN
@@ -91,6 +115,7 @@ for non-commercial use only. See the
     $description: Pick a built-in Windows font, the built-in 7-Segment LED style, or Custom to type an installed font name below.
     $options:
     - Segoe UI: Segoe UI (Windows Default)
+    - Segoe UI Light: Segoe UI Light (Thin Modern)
     - Segoe UI Variable Display: Segoe UI Variable (Win11 Modern)
     - Bahnschrift: Bahnschrift (Geometric Clean)
     - Consolas: Consolas (Monospace)
@@ -114,6 +139,7 @@ for non-commercial use only. See the
     $options:
     - same: Same as Clock font
     - Segoe UI: Segoe UI
+    - Segoe UI Light: Segoe UI Light
     - Segoe UI Variable Display: Segoe UI Variable
     - Bahnschrift: Bahnschrift
     - Consolas: Consolas
@@ -173,9 +199,18 @@ for non-commercial use only. See the
     $name: Inner padding (px)
   $name: Backdrop (Custom mode)
 - Position:
+  - monitor: primary
+    $name: Display monitor
+    $description: Choose which display to place the widget on. Falls back to Primary if disconnected. In Custom mode, you can also drag the widget directly across monitors.
+    $options:
+    - primary: Primary monitor
+    - 1: Monitor 1
+    - 2: Monitor 2
+    - 3: Monitor 3
+    - 4: Monitor 4
   - anchor: topleft
     $name: Screen position
-    $description: Choose Custom, then hold Ctrl+Alt and drag the widget with the left mouse button. It snaps to the center lines of the screen.
+    $description: Choose Custom, then hold Ctrl+Alt and drag the widget with the left mouse button across any monitor. Snaps to center lines and screen edges.
     $options:
     - topleft: Top left
     - topright: Top right
@@ -306,7 +341,8 @@ enum {
 static constexpr int kIconSS = 4;
 static constexpr int kSegSS = 4;
 static constexpr unsigned kDetailDimPct = 72;
-static constexpr int kSnapPx = 12;
+static constexpr int kSnapCenterPx = 12;
+static constexpr int kSnapEdgePx = 8;
 static constexpr uint32_t kSnapColor = 0xFF4CA3FFu;
 
 struct Strings {
@@ -359,6 +395,7 @@ struct Cfg {
   int align;
   bool showDivider;
   int fontWeight, dateFontWeight;
+  int monitor;  // 0 = primary, 1..4 = Monitor 1..4
   int marginX, marginY, timeSize, dateSize, weatherSize, detailSize, anchor;
   COLORREF color;
   int shadowStyle;
@@ -378,6 +415,26 @@ struct Cfg {
   int lang;
   int refreshMin;
   int coldBelow, warmFrom, hotFrom;
+};
+
+struct PresetDef {
+  const wchar_t* id;
+  int layoutStyle, align;
+  bool showDivider, useSeg7;
+  const wchar_t* font;
+  int fontWeight;
+  const wchar_t* dateFont;
+  int dateFontWeight;
+  COLORREF color;
+  int timeSize, dateSize, weatherSize, detailSize;
+  int shadowStyle, shadowStrength, opacity;
+  bool cardEnabled;
+  COLORREF cardColor;
+  int cardOpacity, cardRadius, cardBorderOpacity, cardPadding;
+  bool showDate, uppercaseDate;
+  int letterSpacing;
+  bool showWeather, showCity, showHumidity, showFeelsLike, showUpdatedTime;
+  bool colorTemp;
 };
 
 struct Weather {
@@ -411,6 +468,16 @@ struct Geom {
   RECT detailRect, tempRect;
 };
 
+struct MonEntry {
+  HMONITOR handle = nullptr;
+  RECT rcMonitor{};
+  RECT rcWork{};
+  bool isPrimary = false;
+  int index = 0;      // 0-based enumeration index
+  int devHash = 0;    // non-zero FNV-1a hash of szDevice
+  int dpi = 96;
+};
+
 // ----------------------------------------------------------------- globals
 static Cfg g_cfg;
 static std::wstring g_cityDisp;
@@ -437,8 +504,12 @@ static bool g_startOk = false;
 static int g_dpi = 96, g_w = 0, g_h = 0;
 static int g_th[5] = {0, 0, 0, 0, 0};
 static HFONT g_fonts[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+static HMONITOR g_activeMon = nullptr;
+static int g_activeMonHash = 0;
+static int g_activeMonIdx = 0;
 static RECT g_mon{};
 static RECT g_work{};
+static uint64_t g_topoHash = 0;
 static long long g_lastStamp = -1;
 static unsigned g_keepTick = 0;
 static int g_lastKeepEpoch = 0;
@@ -471,6 +542,7 @@ static HBITMAP g_iconBmp = nullptr;
 static HGDIOBJ g_iconOld = nullptr;
 static uint32_t* g_iconPx = nullptr;
 static int g_iconKind = kIconNone, g_iconSize = 0;
+static bool g_iconLightBg = false;
 
 // Weather worker
 static HANDLE g_worker = nullptr, g_wake = nullptr, g_stopEvt = nullptr;
@@ -497,6 +569,18 @@ static uint8_t g_div255[255 * 255 + 1];
 static int Scale(int v) { return MulDiv(v, g_dpi, 96); }
 static bool DragActive() { return g_cfg.anchor == 5; }
 
+static int ColorLum(COLORREF c) {
+  return (GetRValue(c) * 299 + GetGValue(c) * 587 + GetBValue(c) * 114) / 1000;
+}
+
+static bool IsLightSurface() {
+  if (g_cfg.cardEnabled && g_cfg.cardOpacity >= 30)
+    return ColorLum(g_cfg.cardColor) >= 150;
+  return ColorLum(g_cfg.color) < 90 &&
+         std::max({GetRValue(g_cfg.color), GetGValue(g_cfg.color),
+                   GetBValue(g_cfg.color)}) < 120;
+}
+
 static int NowEpoch2000() {
   FILETIME ft{};
   GetSystemTimeAsFileTime(&ft);
@@ -506,14 +590,18 @@ static int NowEpoch2000() {
   return (int)((ticks - kEpoch2000) / 10000000ULL);
 }
 
-static int CityHash(const std::wstring& s) {
+static int HashWideStr(const wchar_t* s) {
   uint32_t h = 2166136261u;
-  for (wchar_t c : s) {
-    h ^= (uint32_t)c;
-    h *= 16777619u;
+  if (s) {
+    for (; *s; ++s) {
+      h ^= (uint32_t)*s;
+      h *= 16777619u;
+    }
   }
   return h == 0 ? 1 : (int)h;
 }
+
+static int CityHash(const std::wstring& s) { return HashWideStr(s.c_str()); }
 
 static void SaveWeatherCache(const std::wstring& city, const Weather& w) {
   if (w.state != 1 || city.empty()) return;
@@ -607,193 +695,203 @@ static COLORREF ParseColor(const std::wstring& s, COLORREF fallback) {
   return RGB((v >> 16) & 255, (v >> 8) & 255, v & 255);
 }
 
-// Applies a ready-made visual preset while preserving user's Location,
-// Position, 24h format, seconds toggle, temperature unit, and language.
+static const PresetDef kPresets[] = {
+    // id, layout, align, div, seg7, font, fw, dfont, dfw, color,
+    // tSz, dSz, wSz, detSz, shStyle, shStr, opac,
+    // cardEn, cardCol, cardOp, cardRad, cardBrd, cardPad,
+    // showDt, upperDt, spc, showW, city, hum, feels, upd, colTemp
+    {L"neo", kLayoutStandard, kAlignCenter, false, false,
+     L"Segoe UI", 600, L"Segoe UI", 600, RGB(255, 255, 255),
+     52, 32, 26, 13, kShadowDrop, 100, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, false, 0, true, true, true, true, false, true},
+
+    {L"stacked_led", kLayoutStacked, kAlignCenter, false, true,
+     L"Bahnschrift", 600, L"Bahnschrift", 400, RGB(255, 255, 255),
+     96, 20, 22, 12, kShadowNone, 0, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     false, true, 2, false, false, false, false, false, false},
+
+    {L"retro_glow", kLayoutStandard, kAlignCenter, true, false,
+     L"Consolas", 700, L"Consolas", 400, RGB(230, 240, 255),
+     64, 22, 24, 13, kShadowGlow, 95, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, false, 1, true, true, true, false, false, true},
+
+    {L"mond_hero", kLayoutHero, kAlignCenter, false, false,
+     L"Segoe UI", 500, L"Bahnschrift", 700, RGB(255, 255, 255),
+     24, 54, 22, 12, kShadowDrop, 80, 96,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, true, 10, false, false, false, false, false, false},
+
+    {L"glass_card", kLayoutStandard, kAlignLeft, true, false,
+     L"Segoe UI", 600, L"Segoe UI", 400, RGB(255, 255, 255),
+     50, 20, 24, 13, kShadowNone, 0, 100,
+     true, RGB(12, 14, 18), 55, 18, 20, 20,
+     true, false, 0, true, true, true, true, false, true},
+
+    {L"compact_bar", kLayoutHorizontal, kAlignLeft, true, false,
+     L"Bahnschrift", 600, L"Segoe UI", 400, RGB(255, 255, 255),
+     58, 20, 22, 12, kShadowDrop, 85, 100,
+     true, RGB(0, 0, 0), 38, 14, 15, 16,
+     true, false, 0, true, true, true, false, false, true},
+
+    {L"clock_only", kLayoutStandard, kAlignCenter, false, false,
+     L"Bahnschrift", 600, L"Segoe UI", 400, RGB(255, 255, 255),
+     68, 22, 22, 12, kShadowDrop, 90, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, false, 2, false, false, false, false, false, false},
+
+    {L"neon_cyber", kLayoutStandard, kAlignCenter, true, false,
+     L"Bahnschrift", 600, L"Bahnschrift", 400, RGB(0, 255, 230),
+     60, 22, 24, 12, kShadowGlow, 100, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, true, 4, true, true, true, false, false, false},
+
+    {L"amber_led", kLayoutStandard, kAlignCenter, false, true,
+     L"Bahnschrift", 600, L"Bahnschrift", 400, RGB(255, 176, 0),
+     80, 20, 22, 12, kShadowGlow, 80, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, true, 3, false, false, false, false, false, false},
+
+    {L"thin_giant", kLayoutStandard, kAlignCenter, false, false,
+     L"Segoe UI Light", 300, L"Segoe UI Light", 300, RGB(255, 255, 255),
+     110, 24, 22, 12, kShadowDrop, 60, 95,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, true, 6, false, false, false, false, false, false},
+
+    {L"elegant_serif", kLayoutStandard, kAlignCenter, true, false,
+     L"Georgia", 400, L"Georgia", 400, RGB(245, 235, 220),
+     60, 22, 22, 13, kShadowDrop, 80, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, false, 1, true, true, false, false, false, false},
+
+    {L"weather_focus", kLayoutStandard, kAlignLeft, true, false,
+     L"Segoe UI", 600, L"Segoe UI", 400, RGB(255, 255, 255),
+     44, 18, 40, 15, kShadowNone, 0, 100,
+     true, RGB(10, 20, 40), 55, 20, 18, 20,
+     true, false, 0, true, true, true, true, true, true},
+
+    {L"frosted_light", kLayoutStandard, kAlignLeft, true, false,
+     L"Segoe UI", 600, L"Segoe UI", 400, RGB(20, 24, 30),
+     50, 20, 24, 13, kShadowNone, 0, 100,
+     true, RGB(255, 255, 255), 72, 20, 18, 20,
+     true, false, 0, true, true, true, false, false, false},
+
+    {L"impact_poster", kLayoutHero, kAlignCenter, true, false,
+     L"Segoe UI", 600, L"Impact", 400, RGB(255, 255, 255),
+     28, 80, 22, 12, kShadowDrop, 90, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, true, 6, false, false, false, false, false, false},
+
+    {L"typewriter", kLayoutStandard, kAlignCenter, true, false,
+     L"Courier New", 700, L"Courier New", 400, RGB(237, 230, 214),
+     56, 20, 22, 13, kShadowDrop, 60, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, false, 1, true, true, true, false, false, false},
+
+    {L"whisper", kLayoutStandard, kAlignRight, false, false,
+     L"Segoe UI Light", 300, L"Segoe UI Light", 300, RGB(255, 255, 255),
+     72, 22, 22, 12, kShadowDrop, 40, 80,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, false, 2, false, false, false, false, false, false},
+
+    {L"night_dim", kLayoutStandard, kAlignCenter, false, false,
+     L"Segoe UI", 400, L"Segoe UI", 400, RGB(255, 217, 160),
+     60, 20, 22, 12, kShadowNone, 0, 40,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, false, 1, false, false, false, false, false, false},
+
+    {L"pill", kLayoutStandard, kAlignCenter, false, false,
+     L"Segoe UI", 600, L"Segoe UI", 400, RGB(255, 255, 255),
+     34, 18, 20, 12, kShadowNone, 0, 100,
+     true, RGB(0, 0, 0), 55, 48, 20, 14,
+     false, false, 0, false, false, false, false, false, false},
+
+    {L"sunset", kLayoutStandard, kAlignCenter, false, false,
+     L"Bahnschrift", 600, L"Bahnschrift", 400, RGB(255, 178, 122),
+     58, 22, 24, 13, kShadowGlow, 55, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, false, 2, true, true, true, false, false, false},
+
+    {L"ice_blue", kLayoutStacked, kAlignCenter, false, false,
+     L"Segoe UI Light", 300, L"Segoe UI", 400, RGB(191, 230, 255),
+     90, 20, 22, 12, kShadowGlow, 60, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     true, true, 4, false, false, false, false, false, false},
+
+    {L"sakura_card", kLayoutStandard, kAlignCenter, true, false,
+     L"Georgia", 400, L"Georgia", 400, RGB(255, 227, 236),
+     52, 20, 24, 13, kShadowNone, 0, 100,
+     true, RGB(43, 16, 32), 50, 24, 20, 22,
+     true, false, 1, true, true, true, true, false, false},
+
+    {L"alarm_red", kLayoutStacked, kAlignCenter, false, true,
+     L"Bahnschrift", 600, L"Bahnschrift", 400, RGB(255, 42, 42),
+     70, 18, 22, 12, kShadowGlow, 85, 100,
+     false, RGB(0, 0, 0), 0, 16, 0, 16,
+     false, false, 0, false, false, false, false, false, false},
+
+    {L"lcd_gameboy", kLayoutStandard, kAlignCenter, false, true,
+     L"Courier New", 700, L"Courier New", 700, RGB(31, 45, 26),
+     64, 18, 20, 12, kShadowNone, 0, 100,
+     true, RGB(168, 184, 144), 92, 6, 35, 18,
+     true, true, 2, false, false, false, false, false, false},
+
+    {L"matrix_terminal", kLayoutStandard, kAlignLeft, false, false,
+     L"Consolas", 700, L"Consolas", 400, RGB(57, 255, 20),
+     54, 18, 22, 12, kShadowGlow, 90, 100,
+     true, RGB(0, 0, 0), 75, 4, 40, 18,
+     true, true, 2, true, true, true, false, false, false},
+
+    {L"arcade_80s", kLayoutStandard, kAlignCenter, false, false,
+     L"Courier New", 700, L"Courier New", 700, RGB(255, 230, 0),
+     56, 20, 22, 12, kShadowDrop, 100, 100,
+     true, RGB(26, 0, 51), 75, 0, 70, 18,
+     true, true, 3, true, true, false, false, false, false},
+
+    {L"cockpit", kLayoutHorizontal, kAlignLeft, true, true,
+     L"Bahnschrift", 600, L"Bahnschrift", 400, RGB(232, 244, 255),
+     56, 20, 22, 12, kShadowGlow, 40, 100,
+     true, RGB(5, 8, 15), 70, 12, 25, 16,
+     true, false, 0, true, true, true, true, false, true},
+};
+
 static void ApplyPreset(const std::wstring& p) {
-  if (p == L"neo") {
-    g_cfg.layoutStyle = kLayoutStandard;
-    g_cfg.align = kAlignCenter;
-    g_cfg.showDivider = false;
-    g_cfg.useSeg7 = false;
-    g_cfg.font = L"Segoe UI";
-    g_cfg.fontWeight = 600;
-    g_cfg.dateFont = L"Segoe UI";
-    g_cfg.dateFontWeight = 600;
-    g_cfg.color = RGB(255, 255, 255);
-    g_cfg.timeSize = 52;
-    g_cfg.dateSize = 32;
-    g_cfg.weatherSize = 26;
-    g_cfg.detailSize = 13;
-    g_cfg.shadowStyle = kShadowDrop;
-    g_cfg.shadowStrength = 100;
-    g_cfg.opacity = 100;
-    g_cfg.cardEnabled = false;
-    g_cfg.showDate = true;
-    g_cfg.uppercaseDate = false;
-    g_cfg.letterSpacing = 0;
-    g_cfg.showWeather = true;
-    g_cfg.showCity = true;
-    g_cfg.showHumidity = true;
-    g_cfg.showFeelsLike = true;
-    g_cfg.showUpdatedTime = false;
-    g_cfg.colorTemp = true;
-  } else if (p == L"stacked_led") {
-    g_cfg.layoutStyle = kLayoutStacked;
-    g_cfg.align = kAlignCenter;
-    g_cfg.showDivider = false;
-    g_cfg.useSeg7 = true;
-    g_cfg.font = L"Bahnschrift";
-    g_cfg.fontWeight = 600;
-    g_cfg.dateFont = L"Bahnschrift";
-    g_cfg.dateFontWeight = 400;
-    g_cfg.color = RGB(255, 255, 255);
-    g_cfg.timeSize = 96;
-    g_cfg.dateSize = 20;
-    g_cfg.weatherSize = 22;
-    g_cfg.detailSize = 12;
-    g_cfg.shadowStyle = kShadowNone;
-    g_cfg.shadowStrength = 0;
-    g_cfg.opacity = 100;
-    g_cfg.cardEnabled = false;
-    g_cfg.showDate = false;
-    g_cfg.uppercaseDate = true;
-    g_cfg.letterSpacing = 2;
-    g_cfg.showWeather = false;
-  } else if (p == L"retro_glow") {
-    g_cfg.layoutStyle = kLayoutStandard;
-    g_cfg.align = kAlignCenter;
-    g_cfg.showDivider = true;
-    g_cfg.useSeg7 = false;
-    g_cfg.font = L"Consolas";
-    g_cfg.fontWeight = 700;
-    g_cfg.dateFont = L"Consolas";
-    g_cfg.dateFontWeight = 400;
-    g_cfg.color = RGB(230, 240, 255);
-    g_cfg.timeSize = 64;
-    g_cfg.dateSize = 22;
-    g_cfg.weatherSize = 24;
-    g_cfg.detailSize = 13;
-    g_cfg.shadowStyle = kShadowGlow;
-    g_cfg.shadowStrength = 95;
-    g_cfg.opacity = 100;
-    g_cfg.cardEnabled = false;
-    g_cfg.showDate = true;
-    g_cfg.uppercaseDate = false;
-    g_cfg.letterSpacing = 1;
-    g_cfg.showWeather = true;
-    g_cfg.showCity = true;
-    g_cfg.showHumidity = true;
-    g_cfg.showFeelsLike = false;
-    g_cfg.showUpdatedTime = false;
-    g_cfg.colorTemp = true;
-  } else if (p == L"mond_hero") {
-    g_cfg.layoutStyle = kLayoutHero;
-    g_cfg.align = kAlignCenter;
-    g_cfg.showDivider = false;
-    g_cfg.useSeg7 = false;
-    g_cfg.font = L"Segoe UI";
-    g_cfg.fontWeight = 500;
-    g_cfg.dateFont = L"Bahnschrift";
-    g_cfg.dateFontWeight = 700;
-    g_cfg.color = RGB(255, 255, 255);
-    g_cfg.timeSize = 24;
-    g_cfg.dateSize = 54;
-    g_cfg.weatherSize = 22;
-    g_cfg.detailSize = 12;
-    g_cfg.shadowStyle = kShadowDrop;
-    g_cfg.shadowStrength = 80;
-    g_cfg.opacity = 96;
-    g_cfg.cardEnabled = false;
-    g_cfg.showDate = true;
-    g_cfg.uppercaseDate = true;
-    g_cfg.letterSpacing = 10;
-    g_cfg.showWeather = false;
-  } else if (p == L"glass_card") {
-    g_cfg.layoutStyle = kLayoutStandard;
-    g_cfg.align = kAlignLeft;
-    g_cfg.showDivider = true;
-    g_cfg.useSeg7 = false;
-    g_cfg.font = L"Segoe UI";
-    g_cfg.fontWeight = 600;
-    g_cfg.dateFont = L"Segoe UI";
-    g_cfg.dateFontWeight = 400;
-    g_cfg.color = RGB(255, 255, 255);
-    g_cfg.timeSize = 50;
-    g_cfg.dateSize = 20;
-    g_cfg.weatherSize = 24;
-    g_cfg.detailSize = 13;
-    g_cfg.shadowStyle = kShadowNone;
-    g_cfg.shadowStrength = 0;
-    g_cfg.opacity = 100;
-    g_cfg.cardEnabled = true;
-    g_cfg.cardColor = RGB(12, 14, 18);
-    g_cfg.cardOpacity = 55;
-    g_cfg.cardRadius = 18;
-    g_cfg.cardBorderOpacity = 20;
-    g_cfg.cardPadding = 20;
-    g_cfg.showDate = true;
-    g_cfg.uppercaseDate = false;
-    g_cfg.letterSpacing = 0;
-    g_cfg.showWeather = true;
-    g_cfg.showCity = true;
-    g_cfg.showHumidity = true;
-    g_cfg.showFeelsLike = true;
-    g_cfg.showUpdatedTime = false;
-    g_cfg.colorTemp = true;
-  } else if (p == L"compact_bar") {
-    g_cfg.layoutStyle = kLayoutHorizontal;
-    g_cfg.align = kAlignLeft;
-    g_cfg.showDivider = true;
-    g_cfg.useSeg7 = false;
-    g_cfg.font = L"Bahnschrift";
-    g_cfg.fontWeight = 600;
-    g_cfg.dateFont = L"Segoe UI";
-    g_cfg.dateFontWeight = 400;
-    g_cfg.color = RGB(255, 255, 255);
-    g_cfg.timeSize = 58;
-    g_cfg.dateSize = 20;
-    g_cfg.weatherSize = 22;
-    g_cfg.detailSize = 12;
-    g_cfg.shadowStyle = kShadowDrop;
-    g_cfg.shadowStrength = 85;
-    g_cfg.opacity = 100;
-    g_cfg.cardEnabled = true;
-    g_cfg.cardColor = RGB(0, 0, 0);
-    g_cfg.cardOpacity = 38;
-    g_cfg.cardRadius = 14;
-    g_cfg.cardBorderOpacity = 15;
-    g_cfg.cardPadding = 16;
-    g_cfg.showDate = true;
-    g_cfg.uppercaseDate = false;
-    g_cfg.letterSpacing = 0;
-    g_cfg.showWeather = true;
-    g_cfg.showCity = true;
-    g_cfg.showHumidity = true;
-    g_cfg.showFeelsLike = false;
-    g_cfg.showUpdatedTime = false;
-    g_cfg.colorTemp = true;
-  } else if (p == L"clock_only") {
-    g_cfg.layoutStyle = kLayoutStandard;
-    g_cfg.align = kAlignCenter;
-    g_cfg.showDivider = false;
-    g_cfg.useSeg7 = false;
-    g_cfg.font = L"Bahnschrift";
-    g_cfg.fontWeight = 600;
-    g_cfg.dateFont = L"Segoe UI";
-    g_cfg.dateFontWeight = 400;
-    g_cfg.color = RGB(255, 255, 255);
-    g_cfg.timeSize = 68;
-    g_cfg.dateSize = 22;
-    g_cfg.weatherSize = 22;
-    g_cfg.detailSize = 12;
-    g_cfg.shadowStyle = kShadowDrop;
-    g_cfg.shadowStrength = 90;
-    g_cfg.opacity = 100;
-    g_cfg.cardEnabled = false;
-    g_cfg.showDate = true;
-    g_cfg.uppercaseDate = false;
-    g_cfg.letterSpacing = 2;
-    g_cfg.showWeather = false;
+  for (const auto& d : kPresets) {
+    if (p != d.id) continue;
+    g_cfg.layoutStyle = d.layoutStyle;
+    g_cfg.align = d.align;
+    g_cfg.showDivider = d.showDivider;
+    g_cfg.useSeg7 = d.useSeg7;
+    g_cfg.font = d.font;
+    g_cfg.fontWeight = d.fontWeight;
+    g_cfg.dateFont = d.dateFont;
+    g_cfg.dateFontWeight = d.dateFontWeight;
+    g_cfg.color = d.color;
+    g_cfg.timeSize = d.timeSize;
+    g_cfg.dateSize = d.dateSize;
+    g_cfg.weatherSize = d.weatherSize;
+    g_cfg.detailSize = d.detailSize;
+    g_cfg.shadowStyle = d.shadowStyle;
+    g_cfg.shadowStrength = d.shadowStrength;
+    g_cfg.opacity = d.opacity;
+    g_cfg.cardEnabled = d.cardEnabled;
+    g_cfg.cardColor = d.cardColor;
+    g_cfg.cardOpacity = d.cardOpacity;
+    g_cfg.cardRadius = d.cardRadius;
+    g_cfg.cardBorderOpacity = d.cardBorderOpacity;
+    g_cfg.cardPadding = d.cardPadding;
+    g_cfg.showDate = d.showDate;
+    g_cfg.uppercaseDate = d.uppercaseDate;
+    g_cfg.letterSpacing = d.letterSpacing;
+    g_cfg.showWeather = d.showWeather;
+    g_cfg.showCity = d.showCity;
+    g_cfg.showHumidity = d.showHumidity;
+    g_cfg.showFeelsLike = d.showFeelsLike;
+    g_cfg.showUpdatedTime = d.showUpdatedTime;
+    g_cfg.colorTemp = d.colorTemp;
+    return;
   }
 }
 
@@ -817,12 +915,11 @@ static void LoadCfg() {
   }
   g_cfg.showDivider = Wh_GetIntSetting(L"Layout.showDivider") != 0;
 
-  // Main / Clock font selection (dropdown + optional custom name)
   {
     const std::wstring fp = Trim(Str(L"Appearance.fontPreset", L"Segoe UI"));
     g_cfg.useSeg7 = (fp == L"seg7");
     if (g_cfg.useSeg7) {
-      g_cfg.font = L"Bahnschrift";  // clean fallback for AM/PM & weather
+      g_cfg.font = L"Bahnschrift";
     } else if (fp == L"custom") {
       std::wstring cf = Trim(RawStr(L"Appearance.customFont"));
       g_cfg.font = cf.empty() ? L"Segoe UI" : cf;
@@ -833,7 +930,6 @@ static void LoadCfg() {
   g_cfg.fontWeight =
       std::clamp(Wh_GetIntSetting(L"Appearance.fontWeight"), 100, 900);
 
-  // Date / Weekday font selection
   {
     const std::wstring dfp = Trim(Str(L"Appearance.dateFontPreset", L"same"));
     if (dfp == L"same") {
@@ -878,6 +974,14 @@ static void LoadCfg() {
   g_cfg.cardPadding =
       std::clamp(Wh_GetIntSetting(L"Backdrop.padding"), 0, 48);
 
+  {
+    const std::wstring mon = Str(L"Position.monitor", L"primary");
+    g_cfg.monitor = mon == L"1" ? 1
+                  : mon == L"2" ? 2
+                  : mon == L"3" ? 3
+                  : mon == L"4" ? 4
+                                : 0;
+  }
   g_cfg.marginX = std::clamp(Wh_GetIntSetting(L"Position.marginX"), 0, 500);
   g_cfg.marginY = std::clamp(Wh_GetIntSetting(L"Position.marginY"), 0, 500);
   {
@@ -923,15 +1027,22 @@ static void LoadCfg() {
     ApplyPreset(g_cfg.preset);
   }
 
-  const unsigned r = GetRValue(g_cfg.color) * kDetailDimPct / 100;
-  const unsigned gg = GetGValue(g_cfg.color) * kDetailDimPct / 100;
-  const unsigned b = GetBValue(g_cfg.color) * kDetailDimPct / 100;
-  g_detailColor = RGB(r, gg, b);
+  const unsigned cr = GetRValue(g_cfg.color);
+  const unsigned cg = GetGValue(g_cfg.color);
+  const unsigned cb = GetBValue(g_cfg.color);
+  if (ColorLum(g_cfg.color) < 100 && std::max({cr, cg, cb}) < 120) {
+    // Dark text (e.g. Frosted Light / LCD Game Boy): soften slightly lighter
+    g_detailColor = RGB(cr + (255 - cr) * 28 / 100, cg + (255 - cg) * 28 / 100,
+                        cb + (255 - cb) * 28 / 100);
+  } else {
+    g_detailColor = RGB(cr * kDetailDimPct / 100, cg * kDetailDimPct / 100,
+                        cb * kDetailDimPct / 100);
+  }
 }
 
-// --------------------------------------------------------------------- dpi
+// --------------------------------------------------- multi-monitor & DPI
 using GetDpiForMonitor_t = HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*);
-static int QueryPrimaryDpi() {
+static int QueryMonitorDpi(HMONITOR mon) {
   static GetDpiForMonitor_t pGetDpiForMonitor = []() -> GetDpiForMonitor_t {
     HMODULE m = GetModuleHandleW(L"shcore.dll");
     if (!m) m = LoadLibraryW(L"shcore.dll");
@@ -939,7 +1050,7 @@ static int QueryPrimaryDpi() {
                    GetProcAddress(m, "GetDpiForMonitor"))
              : nullptr;
   }();
-  HMONITOR mon = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+  if (!mon) mon = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
   if (pGetDpiForMonitor) {
     constexpr int MDT_EFFECTIVE_DPI = 0;
     UINT dx = 0, dy = 0;
@@ -950,6 +1061,98 @@ static int QueryPrimaryDpi() {
   int dpi = dc ? GetDeviceCaps(dc, LOGPIXELSX) : 96;
   if (dc) ReleaseDC(nullptr, dc);
   return std::max(96, dpi);
+}
+
+static BOOL CALLBACK EnumMonProc(HMONITOR hm, HDC, LPRECT, LPARAM lp) {
+  auto* list = reinterpret_cast<std::vector<MonEntry>*>(lp);
+  MONITORINFOEXW mi{};
+  mi.cbSize = sizeof(mi);
+  if (GetMonitorInfoW(hm, &mi)) {
+    MonEntry e;
+    e.handle = hm;
+    e.rcMonitor = mi.rcMonitor;
+    e.rcWork = mi.rcWork;
+    e.isPrimary = (mi.dwFlags & MONITORINFOF_PRIMARY) != 0;
+    e.index = (int)list->size();
+    e.devHash = HashWideStr(mi.szDevice);
+    e.dpi = QueryMonitorDpi(hm);
+    list->push_back(e);
+  }
+  return TRUE;
+}
+
+static std::vector<MonEntry> EnumMonitors() {
+  std::vector<MonEntry> list;
+  EnumDisplayMonitors(nullptr, nullptr, EnumMonProc,
+                      reinterpret_cast<LPARAM>(&list));
+  return list;
+}
+
+static MonEntry FindPrimaryMonitor(const std::vector<MonEntry>& list) {
+  for (const auto& m : list) {
+    if (m.isPrimary) return m;
+  }
+  if (!list.empty()) return list[0];
+  MonEntry fallback;
+  fallback.handle = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+  MONITORINFOEXW mi{};
+  mi.cbSize = sizeof(mi);
+  if (GetMonitorInfoW(fallback.handle, &mi)) {
+    fallback.rcMonitor = mi.rcMonitor;
+    fallback.rcWork = mi.rcWork;
+    fallback.isPrimary = true;
+    fallback.devHash = HashWideStr(mi.szDevice);
+  }
+  fallback.dpi = QueryMonitorDpi(fallback.handle);
+  return fallback;
+}
+
+static MonEntry ResolveTargetMonitor(const std::vector<MonEntry>& list,
+                                     bool& fellBack) {
+  fellBack = false;
+  if (list.empty()) return FindPrimaryMonitor(list);
+
+  // In Custom drag mode, prefer the saved drop monitor if still connected.
+  if (g_cfg.anchor == 5) {
+    const int savedHash = Wh_GetIntValue(L"dragMonHash", 0);
+    if (savedHash != 0) {
+      for (const auto& m : list) {
+        if (m.devHash == savedHash) return m;
+      }
+      fellBack = true;
+      return FindPrimaryMonitor(list);
+    }
+  }
+
+  if (g_cfg.monitor == 0) return FindPrimaryMonitor(list);
+  const int idx = g_cfg.monitor - 1;
+  if (idx >= 0 && idx < (int)list.size()) return list[idx];
+
+  fellBack = true;
+  return FindPrimaryMonitor(list);
+}
+
+static uint64_t ComputeMonitorTopologyHash(const std::vector<MonEntry>& list) {
+  uint64_t h = 14695981039346656037ULL;
+  auto mix = [&](uint64_t v) {
+    h ^= v;
+    h *= 1099511628211ULL;
+  };
+  mix((uint64_t)list.size());
+  for (const auto& m : list) {
+    mix((uint64_t)(uint32_t)m.devHash);
+    mix((uint64_t)(uint32_t)m.rcMonitor.left);
+    mix((uint64_t)(uint32_t)m.rcMonitor.top);
+    mix((uint64_t)(uint32_t)m.rcMonitor.right);
+    mix((uint64_t)(uint32_t)m.rcMonitor.bottom);
+    mix((uint64_t)(uint32_t)m.rcWork.left);
+    mix((uint64_t)(uint32_t)m.rcWork.top);
+    mix((uint64_t)(uint32_t)m.rcWork.right);
+    mix((uint64_t)(uint32_t)m.rcWork.bottom);
+    mix((uint64_t)(uint32_t)m.dpi);
+    mix(m.isPrimary ? 1ULL : 0ULL);
+  }
+  return h;
 }
 
 // ----------------------------------------------------------------- weather
@@ -1138,7 +1341,7 @@ static DWORD WINAPI WorkerProc(void*) {
     ReleaseSRWLockExclusive(&g_jobLock);
     if (!have) continue;
     if (!session) {
-      session = WinHttpOpen(L"NeoClock/1.7", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+      session = WinHttpOpen(L"NeoClock/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
       if (session) {
         WinHttpSetTimeouts(session, 5000, 5000, 10000, 10000);
@@ -1331,8 +1534,6 @@ static int Seg7DigitW(int h) { return std::max(8, h * 54 / 100); }
 static int Seg7Gap(int h) { return std::max(2, h * 15 / 100); }
 static int Seg7ColonW(int h) { return std::max(4, h * 24 / 100); }
 
-// Draws one 4x-supersampled 7-segment glyph ('0'..'9' or ':') into the green
-// coverage channel of dstPx at (dstX, dstY).
 static void DrawSeg7GlyphToPx(uint32_t* dstPx, int dstW, int dstH, int dstX,
                               int dstY, int gw, int gh, wchar_t ch) {
   if (gw <= 0 || gh <= 0) return;
@@ -1379,13 +1580,13 @@ static void DrawSeg7GlyphToPx(uint32_t* dstPx, int dstW, int dstH, int dstX,
       Polygon(dc, p, 6);
     };
 
-    if (m & 0x01) drawH(yT);          // A (top)
-    if (m & 0x02) drawV(xR, yT, yM);  // B (top-right)
-    if (m & 0x04) drawV(xR, yM, yB);  // C (bottom-right)
-    if (m & 0x08) drawH(yB);          // D (bottom)
-    if (m & 0x10) drawV(xL, yM, yB);  // E (bottom-left)
-    if (m & 0x20) drawV(xL, yT, yM);  // F (top-left)
-    if (m & 0x40) drawH(yM);          // G (middle)
+    if (m & 0x01) drawH(yT);
+    if (m & 0x02) drawV(xR, yT, yM);
+    if (m & 0x04) drawV(xR, yM, yB);
+    if (m & 0x08) drawH(yB);
+    if (m & 0x10) drawV(xL, yM, yB);
+    if (m & 0x20) drawV(xL, yT, yM);
+    if (m & 0x40) drawH(yM);
   }
 
   SelectObject(dc, oldBrush);
@@ -1429,7 +1630,21 @@ static bool IconHasBack(int kind) {
          kind == kIconRain || kind == kIconSnow || kind == kIconStorm;
 }
 
-static COLORREF IconColor(int kind, bool back) {
+static COLORREF IconColor(int kind, bool back, bool lightBg) {
+  if (lightBg) {
+    switch (kind) {
+      case kIconSun: return RGB(230, 155, 10);
+      case kIconPartly: return back ? RGB(230, 155, 10) : RGB(88, 102, 120);
+      case kIconCloudy: return RGB(88, 102, 120);
+      case kIconFog: return RGB(105, 118, 134);
+      case kIconRain: return back ? RGB(88, 102, 120) : RGB(42, 114, 206);
+      case kIconSnow: return back ? RGB(88, 102, 120) : RGB(76, 148, 212);
+      case kIconStorm: return back ? RGB(72, 82, 98) : RGB(220, 145, 10);
+      case kIconMoon: return RGB(195, 140, 28);
+      case kIconPartlyNight: return back ? RGB(195, 140, 28) : RGB(88, 102, 120);
+    }
+    return RGB(88, 102, 120);
+  }
   switch (kind) {
     case kIconSun: return RGB(255, 208, 61);
     case kIconPartly: return back ? RGB(255, 208, 61) : RGB(233, 237, 242);
@@ -1445,6 +1660,12 @@ static COLORREF IconColor(int kind, bool back) {
 }
 
 static COLORREF TempColor(int tempC) {
+  if (IsLightSurface()) {
+    if (tempC >= g_cfg.hotFrom) return RGB(204, 48, 42);
+    if (tempC >= g_cfg.warmFrom) return RGB(206, 112, 18);
+    if (tempC >= g_cfg.coldBelow) return RGB(34, 134, 68);
+    return RGB(28, 104, 196);
+  }
   if (tempC >= g_cfg.hotFrom) return RGB(255, 138, 128);
   if (tempC >= g_cfg.warmFrom) return RGB(255, 184, 108);
   if (tempC >= g_cfg.coldBelow) return RGB(176, 224, 176);
@@ -1590,6 +1811,7 @@ static void CompositeBackdrop(uint32_t* px, int w, int h) {
   const unsigned cr = GetRValue(g_cfg.cardColor);
   const unsigned cg = GetGValue(g_cfg.cardColor);
   const unsigned cb = GetBValue(g_cfg.cardColor);
+  const bool lightCard = ColorLum(g_cfg.cardColor) >= 150;
   const uint8_t* div255 = g_div255;
 
   for (int y = 0; y < h; ++y) {
@@ -1616,7 +1838,9 @@ static void CompositeBackdrop(uint32_t* px, int w, int h) {
         const unsigned ba =
             div255[(unsigned)(covF * inF * 255.0f + 0.5f) * brdA];
         if (ba > 0) {
-          const uint32_t bpx = (ba << 24) | (ba << 16) | (ba << 8) | ba;
+          const uint32_t bpx = lightCard
+                                   ? (ba << 24)
+                                   : ((ba << 24) | (ba << 16) | (ba << 8) | ba);
           base = OverPx(base, bpx);
         }
       }
@@ -1798,6 +2022,7 @@ static void FreeIcon() {
   }
   g_iconKind = kIconNone;
   g_iconSize = 0;
+  g_iconLightBg = false;
 }
 
 static bool EnsureIconSs(int ssSize) {
@@ -1868,7 +2093,7 @@ static bool EnsureIconFinal(int size) {
   return false;
 }
 
-static bool BuildIcon(int kind, int size) {
+static bool BuildIcon(int kind, int size, bool lightBg) {
   if (kind < 0 || size <= 0) return false;
   const int ss = size * kIconSS;
   if (!EnsureIconSs(ss) || !EnsureIconFinal(size)) return false;
@@ -1881,16 +2106,16 @@ static bool BuildIcon(int kind, int size) {
     PaintIconShapes(g_iconSsDc, ss, kind, true);
     DownscaleCoverage(g_iconSsPx, ss, size, cov.data());
     layer = cov;
-    CompositePixels(layer.data(), size, size, IconColor(kind, true), nullptr,
-                    nullptr, 0);
+    CompositePixels(layer.data(), size, size, IconColor(kind, true, lightBg),
+                    nullptr, nullptr, 0);
     memcpy(g_iconPx, layer.data(), px * 4);
   }
   memset(g_iconSsPx, 0, (size_t)ss * ss * 4);
   PaintIconShapes(g_iconSsDc, ss, kind, false);
   DownscaleCoverage(g_iconSsPx, ss, size, cov.data());
   layer = cov;
-  CompositePixels(layer.data(), size, size, IconColor(kind, false), nullptr,
-                  nullptr, 0);
+  CompositePixels(layer.data(), size, size, IconColor(kind, false, lightBg),
+                  nullptr, nullptr, 0);
   if (hasBack) {
     for (size_t i = 0; i < px; ++i) g_iconPx[i] = OverPx(g_iconPx[i], layer[i]);
   } else {
@@ -1900,17 +2125,18 @@ static bool BuildIcon(int kind, int size) {
 }
 
 static void EnsureIcon(int kind, int size) {
-  if (kind == g_iconKind && size == g_iconSize) return;
+  const bool lightBg = IsLightSurface();
+  if (kind == g_iconKind && size == g_iconSize && lightBg == g_iconLightBg)
+    return;
   g_iconKind = kind;
   g_iconSize = size;
+  g_iconLightBg = lightBg;
   if (kind < 0 || size <= 0) return;
-  if (!BuildIcon(kind, size)) g_iconPx = nullptr;
+  if (!BuildIcon(kind, size, lightBg)) g_iconPx = nullptr;
 }
 
 // ------------------------------------------------------------------- fonts
 static HFONT MakeFont(const std::wstring& family, int size, int weight) {
-  // Use DEFAULT_PITCH | FF_DONTCARE so monospace, serif, and display fonts
-  // are never penalized by GDI font mapping.
   return CreateFontW(-Scale(size), 0, 0, 0, weight, FALSE, FALSE, FALSE,
                      DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
                      ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
@@ -2025,7 +2251,6 @@ static int MeasureClockText(HDC dc, const wchar_t* s) {
       w += gap * 2;
       prevGlyph = false;
     } else {
-      // Remaining non-digit suffix (e.g. AM/PM) measured with small font
       w += MeasureText(dc, 0, s + i, 0);
       break;
     }
@@ -2044,7 +2269,6 @@ static int CountEnabledDetailLines() {
 
 static void Layout(int availW) {
   FreeFonts();
-  // When using built-in 7-segment LED, g_fonts[0] is sized for any AM/PM suffix.
   const int clkFontSz =
       g_cfg.useSeg7 ? std::max(10, g_cfg.timeSize * 34 / 100) : g_cfg.timeSize;
   g_fonts[0] = MakeFont(g_cfg.font, clkFontSz, g_cfg.fontWeight);
@@ -2305,8 +2529,6 @@ static void Layout(int availW) {
         cy += blockH;
       }
     } else if (g_cfg.layoutStyle == kLayoutStacked) {
-      // Built-in 7-segment digits fill the full g_th[0] box without font
-      // leading, so add clean vertical breathing room between tiers.
       const int lineStep =
           g_cfg.useSeg7
               ? g_th[0] + std::max(Scale(8), g_th[0] * 14 / 100)
@@ -2476,7 +2698,6 @@ static void Render() {
     drawAt(fi, s, x, y, extraPx);
   };
 
-  // Draw all GDI text & divider first, then flush before writing 7-segment pixels.
   if (!g_cfg.useSeg7) {
     drawAligned(0, clk0.c_str(), g_geom.clockAreaX, g_geom.clockAreaW,
                 g_geom.yClock0, 0);
@@ -2517,7 +2738,6 @@ static void Render() {
     }
   }
 
-  // Render built-in 7-segment LED clock strings (including any AM/PM suffix).
   if (g_cfg.useSeg7) {
     auto drawSegLine = [&](const std::wstring& s, int y) {
       if (s.empty()) return;
@@ -2529,7 +2749,6 @@ static void Render() {
       const int cw = Seg7ColonW(sh);
       const int gap = Seg7Gap(sh);
 
-      // Draw any non-digit suffix (e.g. AM/PM) with GDI before direct pixel blit.
       int curX = x;
       bool prevGlyph = false;
       for (size_t i = 0; i < s.size(); ++i) {
@@ -2736,42 +2955,48 @@ static void CenterPos(int& cx, int& cy) {
 
 static void Rebuild() {
   DestroyClock();
-  g_dpi = QueryPrimaryDpi();
-  MONITORINFO mi{sizeof(mi)};
-  HMONITOR m = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
-  if (!GetMonitorInfoW(m, &mi)) return;
-  g_mon = mi.rcMonitor;
-  g_work = mi.rcWork;
+  const auto mons = EnumMonitors();
+  g_topoHash = ComputeMonitorTopologyHash(mons);
+
+  bool fellBack = false;
+  const MonEntry target = ResolveTargetMonitor(mons, fellBack);
+  g_activeMon = target.handle;
+  g_activeMonHash = target.devHash;
+  g_activeMonIdx = target.index;
+  g_dpi = target.dpi;
+  g_mon = target.rcMonitor;
+  g_work = target.rcWork;
+
   const int mx = Scale(g_cfg.marginX);
   const int my = Scale(g_cfg.marginY);
   const bool center = g_cfg.anchor == 4;
   const bool custom = g_cfg.anchor == 5;
 
-  Layout(mi.rcWork.right - mi.rcWork.left - ((center || custom) ? 0 : mx * 2));
+  Layout(g_work.right - g_work.left - ((center || custom) ? 0 : mx * 2));
 
-  int sx = mi.rcWork.left + mx;
-  int sy = mi.rcWork.top + my;
-  if (g_cfg.anchor == 1 || g_cfg.anchor == 3) sx = mi.rcWork.right - g_w - mx;
-  if (g_cfg.anchor == 2 || g_cfg.anchor == 3) sy = mi.rcWork.bottom - g_h - my;
+  int sx = g_work.left + mx;
+  int sy = g_work.top + my;
+  if (g_cfg.anchor == 1 || g_cfg.anchor == 3) sx = g_work.right - g_w - mx;
+  if (g_cfg.anchor == 2 || g_cfg.anchor == 3) sy = g_work.bottom - g_h - my;
   if (center) {
-    sx = mi.rcWork.left + ((mi.rcWork.right - mi.rcWork.left) - g_w) / 2;
-    sy = mi.rcWork.top + ((mi.rcWork.bottom - mi.rcWork.top) - g_h) / 2;
+    sx = g_work.left + ((g_work.right - g_work.left) - g_w) / 2;
+    sy = g_work.top + ((g_work.bottom - g_work.top) - g_h) / 2;
   }
   if (custom) {
     const int dx = Wh_GetIntValue(L"dragX", -1);
     const int dy = Wh_GetIntValue(L"dragY", -1);
     if (dx >= 0 && dy >= 0) {
-      sx = mi.rcWork.left + Scale(dx);
-      sy = mi.rcWork.top + Scale(dy);
+      sx = g_work.left + Scale(dx);
+      sy = g_work.top + Scale(dy);
     }
     int cx = 0, cy = 0;
     CenterPos(cx, cy);
     if (Wh_GetIntValue(L"dragSnapX", 0) != 0) sx = cx;
     if (Wh_GetIntValue(L"dragSnapY", 0) != 0) sy = cy;
-    sx = std::clamp(sx, (int)mi.rcWork.left,
-                    std::max((int)mi.rcWork.left, (int)mi.rcWork.right - g_w));
-    sy = std::clamp(sy, (int)mi.rcWork.top,
-                    std::max((int)mi.rcWork.top, (int)mi.rcWork.bottom - g_h));
+    sx = std::clamp(sx, (int)g_work.left,
+                    std::max((int)g_work.left, (int)g_work.right - g_w));
+    sy = std::clamp(sy, (int)g_work.top,
+                    std::max((int)g_work.top, (int)g_work.bottom - g_h));
   }
 
   HWND after = HWND_TOP;
@@ -2807,8 +3032,9 @@ static void Rebuild() {
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
   }
   g_lastStamp = -1;
-  Wh_Log(L"worker=%p clock=%p parent=%p size=%dx%d visible=%d", worker, g_clock,
-         g_parent, g_w, g_h, (int)IsWindowVisible(g_clock));
+  Wh_Log(L"mon=%d (fallback=%d) dpi=%d work=(%ld,%ld,%ld,%ld) pos=(%d,%d) size=%dx%d",
+         g_activeMonIdx + 1, (int)fellBack, g_dpi, g_work.left, g_work.top,
+         g_work.right, g_work.bottom, sx, sy, g_w, g_h);
   Tick(true);
 }
 
@@ -2827,16 +3053,16 @@ static void Keep(HWND ctl) {
   }
   g_lastKeepEpoch = nowEpoch;
 
-  MONITORINFO mi{sizeof(mi)};
-  HMONITOR m = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
-  const bool monChanged =
-      GetMonitorInfoW(m, &mi) &&
-      (!EqualRect(&mi.rcMonitor, &g_mon) || !EqualRect(&mi.rcWork, &g_work));
+  // Detect any monitor plug/unplug, resolution/work-area shift, or DPI change.
+  const auto mons = EnumMonitors();
+  const uint64_t topo = ComputeMonitorTopologyHash(mons);
 
-  if (!g_clock || !IsWindow(g_clock) || monChanged ||
+  if (!g_clock || !IsWindow(g_clock) || topo != g_topoHash ||
       (g_parent && !IsWindow(g_parent))) {
-    Rebuild();
-    return;
+    if (!g_dragging) {
+      Rebuild();
+      return;
+    }
   }
 
   if (!g_parent) {
@@ -2851,10 +3077,6 @@ static void Keep(HWND ctl) {
   }
 
   if (g_keepTick % kKeepSlowEvery == 0) {
-    if (QueryPrimaryDpi() != g_dpi) {
-      Rebuild();
-      return;
-    }
     HWND after = HWND_TOP;
     const HWND worker = FindHost(&after, false);
     if ((g_parent && worker != g_parent) ||
@@ -2883,6 +3105,7 @@ static void SaveDragPos() {
   Wh_SetIntValue(L"dragY", MulDiv((int)(wr.top - g_work.top), 96, g_dpi));
   Wh_SetIntValue(L"dragSnapX", g_snapX ? 1 : 0);
   Wh_SetIntValue(L"dragSnapY", g_snapY ? 1 : 0);
+  if (g_activeMonHash != 0) Wh_SetIntValue(L"dragMonHash", g_activeMonHash);
 }
 
 // ------------------------------------------------------ Ctrl+Alt + drag
@@ -2920,18 +3143,62 @@ static void StartDrag(POINT pt) {
 }
 
 static void DragTo(POINT pt, bool renderOnSnap = true) {
-  int nx = std::clamp((int)pt.x - g_dragDX, (int)g_work.left,
-                      std::max((int)g_work.left, (int)g_work.right - g_w));
-  int ny = std::clamp((int)pt.y - g_dragDY, (int)g_work.top,
-                      std::max((int)g_work.top, (int)g_work.bottom - g_h));
+  HMONITOR targetMon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+  MONITORINFOEXW mi{};
+  mi.cbSize = sizeof(mi);
+  if (targetMon && GetMonitorInfoW(targetMon, &mi)) {
+    const int newDpi = QueryMonitorDpi(targetMon);
+    if (targetMon != g_activeMon) {
+      g_activeMon = targetMon;
+      g_activeMonHash = HashWideStr(mi.szDevice);
+      g_mon = mi.rcMonitor;
+      g_work = mi.rcWork;
+      g_dragMoved = true;
+    }
+    if (newDpi != g_dpi) {
+      g_dragDX = MulDiv(g_dragDX, newDpi, g_dpi);
+      g_dragDY = MulDiv(g_dragDY, newDpi, g_dpi);
+      g_dpi = newDpi;
+      Layout(g_work.right - g_work.left);
+      if (g_clock) {
+        SetWindowPos(g_clock, nullptr, 0, 0, g_w, g_h,
+                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+      }
+      g_dragMoved = true;
+      if (renderOnSnap) Render();
+    }
+  }
+
+  const int minX = (int)g_work.left;
+  const int maxX = std::max(minX, (int)g_work.right - g_w);
+  const int minY = (int)g_work.top;
+  const int maxY = std::max(minY, (int)g_work.bottom - g_h);
+
+  int nx = std::clamp((int)pt.x - g_dragDX, minX, maxX);
+  int ny = std::clamp((int)pt.y - g_dragDY, minY, maxY);
 
   int cx = 0, cy = 0;
   CenterPos(cx, cy);
-  const int thr = std::max(1, Scale(kSnapPx));
-  const bool snapX = std::abs(nx - cx) <= thr;
-  const bool snapY = std::abs(ny - cy) <= thr;
-  if (snapX) nx = cx;
-  if (snapY) ny = cy;
+  const int cThr = std::max(1, Scale(kSnapCenterPx));
+  const int eThr = std::max(1, Scale(kSnapEdgePx));
+
+  const bool snapX = std::abs(nx - cx) <= cThr;
+  const bool snapY = std::abs(ny - cy) <= cThr;
+  if (snapX) {
+    nx = cx;
+  } else if (std::abs(nx - minX) <= eThr) {
+    nx = minX;
+  } else if (std::abs(nx - maxX) <= eThr) {
+    nx = maxX;
+  }
+
+  if (snapY) {
+    ny = cy;
+  } else if (std::abs(ny - minY) <= eThr) {
+    ny = minY;
+  } else if (std::abs(ny - maxY) <= eThr) {
+    ny = maxY;
+  }
 
   RECT cur{};
   if (g_clock && GetWindowRect(g_clock, &cur) &&
@@ -3058,9 +3325,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       const bool prevShowWeather = g_cfg.showWeather;
       const int prevShadowStyle = g_cfg.shadowStyle;
       const int prevShadowStr = g_cfg.shadowStrength;
+      const int prevMonitor = g_cfg.monitor;
 
       LoadCfg();
       UpdateMouseHook();
+
+      if (g_cfg.monitor != prevMonitor) {
+        Wh_SetIntValue(L"dragMonHash", 0);
+      }
 
       if (g_cfg.shadowStyle != prevShadowStyle ||
           g_cfg.shadowStrength != prevShadowStr) {
