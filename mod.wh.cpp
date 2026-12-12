@@ -2,7 +2,7 @@
 // @id              neo-desktop-clock
 // @name            Neo Desktop Clock
 // @description     Minimalist desktop clock and weather widget, drawn on the desktop above the icons
-// @version         1.5.1
+// @version         1.5.2
 // @author          Jun-Jv
 // @github          https://github.com/Jun-Jv/neo-desktop-clock
 // @include         windhawk.exe
@@ -73,7 +73,7 @@ for non-commercial use only. See the
 - Position:
   - anchor: topleft
     $name: Screen position
-    $description: Choose Custom, then hold Ctrl+Alt and drag the widget with the left mouse button. It snaps to the horizontal and vertical center lines of the screen. Without the keys, clicks pass through the widget to the desktop.
+    $description: Choose Custom, then hold Ctrl+Alt and drag the widget with the left mouse button. It snaps to the horizontal and vertical center lines of the screen. Without the keys, clicks pass through to the desktop.
     $options:
     - topleft: Top left
     - topright: Top right
@@ -97,6 +97,13 @@ for non-commercial use only. See the
 - Weather:
   - showWeather: true
     $name: Show weather
+  - language: auto
+    $name: Weather labels language
+    $description: Language for weather details. Auto matches your Windows regional format.
+    $options:
+    - auto: Auto (match system)
+    - en: English
+    - vi: Tiếng Việt
   - refreshMinutes: 30
     $name: Refresh interval (minutes)
   - colorTemp: true
@@ -131,11 +138,12 @@ static constexpr UINT WM_SETTINGS = WM_APP + 2;
 // Notification only: the payload lives in the shared result slot (g_res), so a
 // message that is never processed (window destroyed mid-teardown) leaks nothing.
 static constexpr UINT WM_WEATHER = WM_APP + 3;
-// Posted by the mouse hook: apply the latest cursor position of a drag, and
-// finish a drag (save the position). The hook itself only queues them, so it
-// can return immediately.
+// Posted by the mouse hook: start a drag, apply the latest cursor position,
+// and finish a drag (apply final position and save it). The hook itself only
+// updates lightweight state and posts messages so it can return immediately.
 static constexpr UINT WM_DRAGMOVE = WM_APP + 4;
 static constexpr UINT WM_DRAGEND = WM_APP + 5;
+static constexpr UINT WM_DRAGSTART = WM_APP + 6;
 static constexpr UINT_PTR T_CLOCK = 1, T_KEEP = 2, T_WEATHER = 3;
 // Full host sweep (EnumWindows, DPI, z-order) every 10th keep tick (~30 s);
 // the cheap checks (IsWindow, monitor rect) run every 3 s.
@@ -172,12 +180,49 @@ static constexpr int kSnapPx = 12;
 // snap is active (opaque blue).
 static constexpr uint32_t kSnapColor = 0xFF4CA3FFu;
 
+struct Strings {
+  const wchar_t* humidityFmt;
+  const wchar_t* humidityMax;
+  const wchar_t* feelsFmt;
+  const wchar_t* feelsMax;
+  const wchar_t* loading;
+  const wchar_t* unavailable;
+  const wchar_t* notFound;
+  const wchar_t* noCity;
+  const wchar_t* setInSettings;
+};
+
+static const Strings kStringsEn = {
+    L"Humidity: %u%%",
+    L"Humidity: 100%",
+    L"Feels like: %d\u00B0",
+    L"Feels like: -88\u00B0",
+    L"Loading weather...",
+    L"Weather unavailable",
+    L"City not found",
+    L"No city set",
+    L"Set it in mod settings",
+};
+
+static const Strings kStringsVi = {
+    L"Độ ẩm: %u%%",
+    L"Độ ẩm: 100%",
+    L"Cảm giác: %d\u00B0",
+    L"Cảm giác: -88\u00B0",
+    L"Đang tải thời tiết...",
+    L"Không có dữ liệu",
+    L"Không tìm thấy",
+    L"Chưa đặt thành phố",
+    L"Cài đặt trong tùy chọn mod",
+};
+
 struct Cfg {
   std::wstring city, font;
   int fontWeight;
   int marginX, marginY, timeSize, dateSize, weatherSize, detailSize, anchor;
   COLORREF color;
   bool use24h, showSeconds, showWeather, colorTemp;
+  int lang;  // 0 auto, 1 en, 2 vi
   int refreshMin;
   int coldBelow, warmFrom, hotFrom;
 };
@@ -212,7 +257,7 @@ struct Geom {
 // - g_ctl is atomic: written by the UI thread, read by the worker to post
 //   result notifications.
 static Cfg g_cfg;
-static std::wstring g_cityDisp;  // city as displayed, truncated if oversized
+static std::wstring g_cityDisp;  // city as displayed, stripped & truncated if oversized
 static COLORREF g_detailColor = RGB(184, 184, 184);
 static Weather g_weather;
 static unsigned g_gen = 0;  // bumped on every settings change
@@ -220,12 +265,14 @@ static Geom g_geom{};
 static HINSTANCE g_hinst = nullptr;
 static std::atomic<HWND> g_ctl{nullptr};
 static HWND g_clock = nullptr, g_parent = nullptr;
-static bool g_hostFailed = false;  // host window found, but SetParent failed
+static HWND g_failedHost = nullptr;     // host window where SetParent failed
 static bool g_dragging = false;         // mouse drag in progress
+static bool g_dragEnding = false;       // WM_DRAGEND pending for completed drag
 static bool g_dragMoved = false;        // the widget actually moved in this drag
 static bool g_snapX = false, g_snapY = false;  // snapped to a center line
 static int g_dragDX = 0, g_dragDY = 0;  // cursor offset inside the widget
 static POINT g_dragPt{};                // latest cursor position of the drag
+static POINT g_dragEndPt{};             // release cursor position for WM_DRAGEND
 static bool g_movePending = false;      // a WM_DRAGMOVE is already queued
 static HHOOK g_mouseHook = nullptr;     // low-level mouse hook (Custom only)
 static HANDLE g_thread = nullptr, g_ready = nullptr;
@@ -295,6 +342,23 @@ static int Scale(int v) { return MulDiv(v, g_dpi, 96); }
 // Dragging (Ctrl+Alt + left button) is only available in the Custom position
 // (anchor 5).
 static bool DragActive() { return g_cfg.anchor == 5; }
+
+static bool IsVietnameseLocale() {
+  wchar_t loc[LOCALE_NAME_MAX_LENGTH]{};
+  if (GetUserDefaultLocaleName(loc, LOCALE_NAME_MAX_LENGTH) >= 2) {
+    return (loc[0] == L'v' || loc[0] == L'V') &&
+           (loc[1] == L'i' || loc[1] == L'I') &&
+           (loc[2] == L'\0' || loc[2] == L'-' || loc[2] == L'_');
+  }
+  return false;
+}
+
+static const Strings& ActiveStrings() {
+  if (g_cfg.lang == 2) return kStringsVi;
+  if (g_cfg.lang == 1) return kStringsEn;
+  return IsVietnameseLocale() ? kStringsVi : kStringsEn;
+}
+
 // ---------------------------------------------------------------- settings
 static std::wstring Str(const wchar_t* n, const wchar_t* d) {
   auto v = WindhawkUtils::StringSetting::make(n);
@@ -352,6 +416,10 @@ static void LoadCfg() {
   g_cfg.use24h = Wh_GetIntSetting(L"Clock.use24h") != 0;
   g_cfg.showSeconds = Wh_GetIntSetting(L"Clock.showSeconds") != 0;
   g_cfg.showWeather = Wh_GetIntSetting(L"Weather.showWeather") != 0;
+  {
+    const std::wstring l = Str(L"Weather.language", L"auto");
+    g_cfg.lang = l == L"en" ? 1 : l == L"vi" ? 2 : 0;
+  }
   g_cfg.colorTemp = Wh_GetIntSetting(L"Weather.colorTemp") != 0;
   g_cfg.refreshMin =
       std::clamp(Wh_GetIntSetting(L"Weather.refreshMinutes"), 5, 1440);
@@ -359,7 +427,7 @@ static void LoadCfg() {
   const unsigned gg = GetGValue(g_cfg.color) * kDetailDimPct / 100;
   const unsigned b = GetBValue(g_cfg.color) * kDetailDimPct / 100;
   g_detailColor = RGB(r, gg, b);
-    // Each threshold is clamped to be no lower than the one before it.
+  // Each threshold is clamped to be no lower than the one before it.
   g_cfg.coldBelow =
       std::clamp(Wh_GetIntSetting(L"Weather.coldBelow"), -50, 60);
   g_cfg.warmFrom = std::clamp(Wh_GetIntSetting(L"Weather.warmFrom"),
@@ -587,7 +655,7 @@ static DWORD WINAPI WorkerProc(void*) {
     ReleaseSRWLockExclusive(&g_jobLock);
     if (!have) continue;
     if (!session) {
-      session = WinHttpOpen(L"NeoClock/1.5", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+      session = WinHttpOpen(L"NeoClock/1.5.2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
       if (session) {
         // resolve, connect, send, receive (ms)
@@ -781,7 +849,7 @@ static void CompositePixels(uint32_t* px, int w, int h, int inkW, int inkH,
         s += div255[(((row - (size_t)o1 * w)[x - o1] >> 8) & 255) * 140];
       if (y >= o2 && x >= o2)
         s += div255[(((row - (size_t)o2 * w)[x - o2] >> 8) & 255) * 77];
-      if (!a && !s) { row[x] = 0; continue; }  // drop stray ClearType R/B bits
+      if (!a && !s) { row[x] = 0; continue; }
       COLORREF c = color;
       for (int t = 0; t < nTints; ++t) {
         if (x >= tints[t].left && x < tints[t].right && y >= tints[t].top &&
@@ -1118,9 +1186,11 @@ static void EnsureIcon(int kind, int size) {
 
 // ------------------------------------------------------------------- fonts
 static HFONT MakeFont(int size, int weight) {
+  // Grayscale AA produces uniform alpha coverage across all channels on
+  // transparent layered surfaces, independent of system ClearType settings.
   return CreateFontW(-Scale(size), 0, 0, 0, weight, FALSE, FALSE, FALSE,
                      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                     CLEARTYPE_QUALITY, VARIABLE_PITCH | FF_SWISS,
+                     ANTIALIASED_QUALITY, VARIABLE_PITCH | FF_SWISS,
                      g_cfg.font.c_str());
 }
 static void FreeFonts() {
@@ -1193,8 +1263,9 @@ static void FreeSurface() {
 // ------------------------------------------------------------------ layout
 // Computes the whole static geometry: fonts, the widget size from worst-case
 // string widths (so the size never jumps as digits roll over), and the
-// weather block rectangles. The city label is shrunk with an ellipsis if the
-// widget would otherwise not fit the monitor (availW).
+// weather block rectangles. Any trailing ", CC" country code is omitted for
+// display, and the city label is shrunk with an ellipsis if needed to fit
+// the monitor (availW).
 static void Layout(int availW) {
   FreeFonts();
   g_fonts[0] = MakeFont(g_cfg.timeSize, g_cfg.fontWeight);
@@ -1204,6 +1275,15 @@ static void Layout(int availW) {
     g_fonts[2] = MakeFont(g_cfg.weatherSize, g_cfg.fontWeight);
     g_fonts[3] = MakeFont(g_cfg.detailSize, FW_NORMAL); // Keeps small weather details clean and readable
   }
+
+  // Strip country code suffix (e.g. "Ho Chi Minh City, VN" -> "Ho Chi Minh City")
+  std::wstring cityBase = g_cfg.city;
+  size_t comma = cityBase.find(L',');
+  if (comma != std::wstring::npos) {
+    std::wstring before = Trim(cityBase.substr(0, comma));
+    if (!before.empty()) cityBase = before;
+  }
+
   int timeW = 0, dateW = 0, tempW = 0, rightW = 0;
   int iconSize = 0;
   const int gapIcon = Scale(10), gapCol = Scale(14), hPad = Scale(12);
@@ -1251,17 +1331,18 @@ static void Layout(int availW) {
     if (g_cfg.showWeather) {
       tempW = std::max(extent(2, L"-88\u00B0"), extent(2, L"--\u00B0"));
       iconSize = std::clamp(Scale(g_cfg.weatherSize + 6), 16, 160);
-      static const wchar_t* const kStatus[] = {
-          L"Humidity: 100%", L"Feels like: -88\u00B0", L"Loading weather...",
-          L"Weather unavailable", L"City not found", L"No city set",
-          L"Set it in mod settings"};
+      const Strings& str = ActiveStrings();
+      const wchar_t* const kStatus[] = {
+          str.humidityMax, str.feelsMax, str.loading,
+          str.unavailable, str.notFound, str.noCity,
+          str.setInSettings};
       for (const wchar_t* s : kStatus)
         statusW = std::max(statusW, extent(3, s));
     }
     // Solve the width; shrink the city label with an ellipsis while the
     // widget does not fit. Converges (an empty label is the floor).
-    size_t nKeep = g_cfg.city.size();
-    g_cityDisp = g_cfg.city;
+    size_t nKeep = cityBase.size();
+    g_cityDisp = cityBase;
     for (;;) {
       const int cityW = extent(3, g_cityDisp.c_str());
       rightW = std::max(cityW, statusW);
@@ -1272,10 +1353,10 @@ static void Layout(int availW) {
       if (availW <= 0 || g_w <= availW || !g_cfg.showWeather) break;
       if (nKeep == 0) break;
       --nKeep;
-      g_cityDisp = g_cfg.city.substr(0, nKeep) + L"\u2026";
+      g_cityDisp = cityBase.substr(0, nKeep) + L"\u2026";
     }
   } else {
-    g_cityDisp = g_cfg.city;
+    g_cityDisp = cityBase;
     g_w = Scale(320);  // no screen DC: degenerate fallback
   }
   if (dc) ReleaseDC(nullptr, dc);
@@ -1340,16 +1421,17 @@ static void Render() {
   std::wstring l2, d0, d1, d2;
   int iconKind = kIconNone;
   if (g_cfg.showWeather) {
+    const Strings& str = ActiveStrings();
     switch (g_weather.state) {
       case 1: {
         wchar_t b[64];
         l2 = std::to_wstring(g_weather.temp) + kDeg;
         d0 = g_cityDisp;
 
-        swprintf_s(b, L"Humidity: %u%%", (unsigned)g_weather.hum);
+        swprintf_s(b, str.humidityFmt, (unsigned)g_weather.hum);
         d1 = b;
 
-        swprintf_s(b, L"Feels like: %d\u00B0", g_weather.feels);
+        swprintf_s(b, str.feelsFmt, g_weather.feels);
         d2 = b;
         iconKind = IconKindForCode(g_weather.code, g_weather.isDay != 0);
         break;
@@ -1357,22 +1439,22 @@ static void Render() {
       case 2:
         l2 = L"--\u00B0";
         d0 = g_cityDisp;
-        d1 = L"Weather unavailable";
+        d1 = str.unavailable;
         break;
       case 3:
         l2 = L"--\u00B0";
-        d0 = L"City not found";
+        d0 = str.notFound;
         d1 = g_cityDisp;
         break;
       case 4:
         l2 = L"--\u00B0";
-        d0 = L"No city set";
-        d1 = L"Set it in mod settings";
+        d0 = str.noCity;
+        d1 = str.setInSettings;
         break;
       default:  // loading
         l2 = L"--\u00B0";
         d0 = g_cityDisp;
-        d1 = L"Loading weather...";
+        d1 = str.loading;
         break;
     }
   }
@@ -1524,6 +1606,9 @@ static HWND FindHost(HWND* after, bool spawn) {
 }
 static void DestroyClock() {
   g_dragging = false;
+  g_dragEnding = false;
+  g_dragMoved = false;
+  g_movePending = false;
   g_snapX = g_snapY = false;
   if (g_clock) {
     HWND c = g_clock;
@@ -1531,6 +1616,7 @@ static void DestroyClock() {
     DestroyWindow(c);
   }
   g_parent = nullptr;
+  g_failedHost = nullptr;
 }
 
 // Top-left screen position that centers the widget in the work area on each
@@ -1618,7 +1704,10 @@ static void Rebuild() {
       SetParent(g_clock, nullptr);
     }
   }
-  g_hostFailed = (worker != nullptr) && !g_parent;
+  // Remember the specific host that rejected SetParent so we don't spin
+  // rebuilding against it, while still retrying automatically if Explorer
+  // restarts and creates a new host window.
+  g_failedHost = (worker && !g_parent) ? worker : nullptr;
   if (!g_parent) {
     SetWindowPos(g_clock, HWND_BOTTOM, sx, sy, g_w, g_h,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -1644,12 +1733,16 @@ static void Keep() {
     return;
   }
 
-  // Restored Parent Recovery on the 3-second path
-  if (!g_parent && !g_hostFailed) {
-    HWND a = HWND_TOP;
-    if (FindHost(&a, false)) {
-      Rebuild();
-      return;
+  // Restored Parent Recovery on the 3-second path. If a previous host failed
+  // SetParent, stay quiet until that host disappears (e.g. Explorer restart).
+  if (!g_parent) {
+    if (g_failedHost && !IsWindow(g_failedHost)) g_failedHost = nullptr;
+    if (!g_failedHost) {
+      HWND a = HWND_TOP;
+      if (FindHost(&a, false)) {
+        Rebuild();
+        return;
+      }
     }
   }
   // Full sweep (DPI, host re-enumeration, z-order) only every kKeepSlowEvery-th tick (~30 s).
@@ -1660,7 +1753,8 @@ static void Keep() {
     }
     HWND after = HWND_TOP;
     const HWND worker = FindHost(&after, false);
-    if ((g_parent && worker != g_parent) || (!g_parent && worker)) {
+    if ((g_parent && worker != g_parent) ||
+        (!g_parent && worker && worker != g_failedHost)) {
       Rebuild();
       return;
     }
@@ -1698,8 +1792,8 @@ static void SaveDragPos() {
 // this UI thread, watches for Ctrl+Alt + left button over the widget. Only
 // that click (and its release) is swallowed; every other event, mouse moves
 // included, is passed on untouched. The hook runs on the UI thread, so the
-// drag state needs no locking. It has to return fast, so moves are only
-// queued here (WM_DRAGMOVE) and applied by the window procedure.
+// drag state needs no locking. It has to return fast, so rendering, moving,
+// and saving are all queued to the window procedure (WM_DRAGSTART/MOVE/END).
 static bool ModifiersHeld() {
   return (GetAsyncKeyState(VK_CONTROL) & 0x8000) &&
          (GetAsyncKeyState(VK_MENU) & 0x8000);
@@ -1730,17 +1824,14 @@ static void StartDrag(POINT pt) {
   g_dragDY = pt.y - r.top;
   g_dragPt = pt;
   g_dragging = true;
+  g_dragEnding = false;
   g_dragMoved = false;
-  // Start from the saved snap state so the guides are right from the first
-  // frame (and a plain click changes nothing).
-  g_snapX = Wh_GetIntValue(L"dragSnapX", 0) != 0;
-  g_snapY = Wh_GetIntValue(L"dragSnapY", 0) != 0;
-  Render();  // show the drag frame
+  if (HWND ctl = g_ctl.load()) PostMessageW(ctl, WM_DRAGSTART, 0, 0);
 }
 
 // Moves the widget so the grabbed spot follows the cursor at pt, stays inside
 // the work area, and sticks to the work-area center lines.
-static void DragTo(POINT pt) {
+static void DragTo(POINT pt, bool renderOnSnap = true) {
   int nx = std::clamp((int)pt.x - g_dragDX, (int)g_work.left,
                       std::max((int)g_work.left, (int)g_work.right - g_w));
   int ny = std::clamp((int)pt.y - g_dragDY, (int)g_work.top,
@@ -1766,7 +1857,7 @@ static void DragTo(POINT pt) {
   if (snapX != g_snapX || snapY != g_snapY) {
     g_snapX = snapX;
     g_snapY = snapY;
-    Render();  // update the guide lines
+    if (renderOnSnap) Render();  // update the guide lines
   }
 }
 
@@ -1776,10 +1867,13 @@ static LRESULT CALLBACK MouseHookProc(int code, WPARAM wp, LPARAM lp) {
     if (wp == WM_LBUTTONDOWN) {
       // A drag still marked active here lost its button-up (hook was
       // skipped or replaced): forget it instead of swallowing this click.
+      const bool lostDrag = g_dragging;
       g_dragging = false;
       if (ModifiersHeld() && PointOnWidget(ms->pt)) {
         StartDrag(ms->pt);
         if (g_dragging) return 1;  // the desktop must not see this click
+      } else if (lostDrag) {
+        if (HWND ctl = g_ctl.load()) PostMessageW(ctl, WM_DRAGSTART, 0, 0);
       }
     } else if (wp == WM_MOUSEMOVE) {
       if (g_dragging) {
@@ -1792,9 +1886,11 @@ static LRESULT CALLBACK MouseHookProc(int code, WPARAM wp, LPARAM lp) {
       }
     } else if (wp == WM_LBUTTONUP) {
       if (g_dragging) {
-        DragTo(ms->pt);  // final position, then let the window proc save it
+        g_dragEndPt = ms->pt;
         g_dragging = false;
+        g_dragEnding = true;
         if (HWND ctl = g_ctl.load()) PostMessageW(ctl, WM_DRAGEND, 0, 0);
+        else g_dragEnding = false;
         return 1;  // swallow the matching release
       }
     }
@@ -1848,13 +1944,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_WEATHER: {
       Weather w{};
       bool fresh = false;
-      AcquireSRWLockShared(&g_resLock);
+      AcquireSRWLockExclusive(&g_resLock);
       if (g_resFresh) {
         w = g_res;
         g_resFresh = false;
         fresh = true;
       }
-      ReleaseSRWLockShared(&g_resLock);
+      ReleaseSRWLockExclusive(&g_resLock);
       if (!fresh || w.gen != g_gen) return 0;  // stale for current settings
       if (w.state == 1)
         g_weather = w;
@@ -1893,13 +1989,27 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       DestroyClock();
       DestroyWindow(hwnd);
       return 0;
+    case WM_DRAGSTART:
+      if (g_dragging) {
+        // Start from the saved snap state so the guides are right from the
+        // first frame (and a plain click changes nothing).
+        g_snapX = Wh_GetIntValue(L"dragSnapX", 0) != 0;
+        g_snapY = Wh_GetIntValue(L"dragSnapY", 0) != 0;
+      }
+      Render();  // show (or clear, if aborted) the drag frame
+      return 0;
     case WM_DRAGMOVE:
       g_movePending = false;
       if (g_dragging) DragTo(g_dragPt);
       return 0;
     case WM_DRAGEND:
-      SaveDragPos();
-      Render();  // drop the frame and the guides
+      if (!g_dragEnding) return 0;
+      g_dragEnding = false;
+      if (!g_dragging && DragActive()) {
+        DragTo(g_dragEndPt, false);  // apply final release position
+        SaveDragPos();
+        Render();  // drop the frame and the guides
+      }
       return 0;
     case WM_DESTROY:
       if (hwnd == g_ctl.load()) {
