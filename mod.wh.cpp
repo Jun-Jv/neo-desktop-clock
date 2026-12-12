@@ -2,7 +2,7 @@
 // @id              neo-desktop-clock
 // @name            Neo Desktop Clock
 // @description     Minimalist desktop clock and weather widget, drawn on the desktop above the icons
-// @version         1.5
+// @version         1.5.1
 // @author          Jun-Jv
 // @github          https://github.com/Jun-Jv/neo-desktop-clock
 // @include         windhawk.exe
@@ -30,15 +30,15 @@ for non-commercial use only. See the
 
 ## Notes
 
--The date follows your Windows regional short-date format, without the year (e.g., "Sunday, 11/27")
+- The date follows your Windows regional short-date format, without the year (e.g., "Sunday, 11/27")
 - With the **Custom** position, hold **Ctrl+Alt** and drag the widget with the
   left mouse button (the position is saved when you let go). Close to the
   horizontal and vertical center lines of the screen it snaps into place,
   shown by a blue frame and guide lines. Without the keys, clicks pass through
   the widget to the desktop as usual.
-- At night the weather icon switches to a moon. **Color temperature by value**
-  (off by default) tints the temperature from blue (cold) through orange to
-  light red (hot).
+- At night, clear and partly cloudy icons show a moon. **Color temperature by
+  value** tints the temperature blue (cold), soft green (moderate), orange
+  (warm) or soft red (hot), using the thresholds in the Weather settings.
 - Changing any setting rebuilds the widget and refreshes the weather.
 */
 // ==/WindhawkModReadme==
@@ -99,9 +99,15 @@ for non-commercial use only. See the
     $name: Show weather
   - refreshMinutes: 30
     $name: Refresh interval (minutes)
-  - colorTemp: false
+  - colorTemp: true
     $name: Color temperature by value
-    $description: Cold is blue, mild is near white, warm is orange and hot is light red.
+    $description: Blue when cold, soft green when moderate, orange when warm, soft red when hot.
+  - coldBelow: 18
+    $name: Cold below (deg C)
+  - warmFrom: 28
+    $name: Warm from (deg C)
+  - hotFrom: 34
+    $name: Hot from (deg C)
   $name: Weather
 */
 // ==/WindhawkModSettings==
@@ -173,6 +179,7 @@ struct Cfg {
   COLORREF color;
   bool use24h, showSeconds, showWeather, colorTemp;
   int refreshMin;
+  int coldBelow, warmFrom, hotFrom;
 };
 struct Weather {
   int state = 0;  // 0 loading, 1 ok, 2 failed, 3 city not found, 4 no city set
@@ -352,6 +359,13 @@ static void LoadCfg() {
   const unsigned gg = GetGValue(g_cfg.color) * kDetailDimPct / 100;
   const unsigned b = GetBValue(g_cfg.color) * kDetailDimPct / 100;
   g_detailColor = RGB(r, gg, b);
+    // Each threshold is clamped to be no lower than the one before it.
+  g_cfg.coldBelow =
+      std::clamp(Wh_GetIntSetting(L"Weather.coldBelow"), -50, 60);
+  g_cfg.warmFrom = std::clamp(Wh_GetIntSetting(L"Weather.warmFrom"),
+                              g_cfg.coldBelow, 60);
+  g_cfg.hotFrom =
+      std::clamp(Wh_GetIntSetting(L"Weather.hotFrom"), g_cfg.warmFrom, 60);
 }
 
 // --------------------------------------------------------------------- dpi
@@ -506,7 +520,11 @@ static GeoResult Geocode(HINTERNET session, const std::wstring& city,
          sLon.c_str());
   return GeoResult::Ok;
 }
-
+// JsonNum plus a range check, so an implausible value never reaches the widget.
+static bool JsonNumIn(const std::string& s, size_t from, const char* key,
+                      double lo, double hi, double& v) {
+  return JsonNum(s, from, key, v) && v >= lo && v <= hi;
+}
 // One full weather lookup for a job: geocode the city, then fetch the current
 // forecast. Runs entirely on the worker thread; the result is returned by
 // value. Coordinates never come from anywhere but the geocoder, so the label
@@ -531,17 +549,19 @@ static Weather RunFetch(HINTERNET session, const Job& j) {
       size_t c = body.find("\"current\":{");
       double t, f, h, code;
       if (c != std::string::npos &&
-          JsonNum(body, c, "temperature_2m", t) &&
-          JsonNum(body, c, "apparent_temperature", f) &&
-          JsonNum(body, c, "relative_humidity_2m", h) &&
-          JsonNum(body, c, "weather_code", code)) {
+          JsonNumIn(body, c, "temperature_2m", -100, 70, t) &&
+          JsonNumIn(body, c, "apparent_temperature", -130, 90, f) &&
+          JsonNumIn(body, c, "relative_humidity_2m", 0, 100, h) &&
+          JsonNumIn(body, c, "weather_code", 0, 99, code)) {
         w.state = 1;
         w.temp = (int)lround(t);
         w.feels = (int)lround(f);
         w.hum = (int)lround(h);
         w.code = (int)code;
-        double d = 1;  // optional: stays "day" if the field is missing
-        if (JsonNum(body, c, "is_day", d)) w.isDay = d != 0 ? 1 : 0;
+        // Only an explicit 0 means night. A missing, null or invalid value
+        // keeps the default (day).
+        double d = 1;
+        if (JsonNum(body, c, "is_day", d) && d == 0) w.isDay = 0;
       }
     }
   }
@@ -715,28 +735,14 @@ static COLORREF IconColor(int kind, bool back) {
   return RGB(233, 237, 242);
 }
 
-// Temperature (degrees Celsius) -> text color: blue when cold, near white when
-// mild, orange when warm, light red when hot. Linear between the stops and
-// clamped outside the first and last one.
+// Temperature (degrees Celsius) -> text color, one soft color per band. The
+// thresholds come from the settings.
 static COLORREF TempColor(int t) {
-  struct Stop { int t, r, g, b; };
-  static const Stop kStops[] = {
-      {0, 120, 185, 255}, {15, 150, 225, 235}, {22, 240, 245, 240},
-      {28, 255, 200, 110}, {34, 255, 150, 90}, {40, 255, 110, 100}};
-  constexpr int n = (int)(sizeof(kStops) / sizeof(kStops[0]));
-  if (t <= kStops[0].t) return RGB(kStops[0].r, kStops[0].g, kStops[0].b);
-  for (int i = 1; i < n; ++i) {
-    if (t <= kStops[i].t) {
-      const Stop& a = kStops[i - 1];
-      const Stop& b = kStops[i];
-      const int span = b.t - a.t, k = t - a.t;
-      return RGB(a.r + (b.r - a.r) * k / span, a.g + (b.g - a.g) * k / span,
-                 a.b + (b.b - a.b) * k / span);
-    }
-  }
-  return RGB(kStops[n - 1].r, kStops[n - 1].g, kStops[n - 1].b);
+  if (t >= g_cfg.hotFrom) return RGB(255, 138, 128);    // soft red
+  if (t >= g_cfg.warmFrom) return RGB(255, 184, 108);   // orange
+  if (t >= g_cfg.coldBelow) return RGB(176, 224, 176);  // soft green
+  return RGB(140, 195, 255);                            // blue
 }
-
 // Source-over of two premultiplied ARGB pixels. Also used to blend the icon
 // over the composited frame, so layer combining and frame blending share one
 // verified kernel.
@@ -1947,6 +1953,7 @@ static DWORD WINAPI UiThreadProc(void*) {
       DispatchMessageW(&m);
     }
   }
+
   DestroyClock();
   StopWorker();
   FreeIcon();
